@@ -392,22 +392,22 @@ const KlasseDetailPage = () => {
       )}
 
       {/* Modals */}
-      <SchuelerBearbeitenModal
-        open={editStudentId !== null}
-        onOpenChange={(v) => {
-          if (!v) setEditStudentId(null);
-        }}
-        studentId={editStudentId}
-        students={students}
-        faecher={faecher}
-        setRilzFach={setRilzFach}
-        setBvsa={setBvsa}
-        updateStudent={updateStudent}
-        deleteStudent={(id) => {
-          deleteStudent(id);
-          setEditStudentId(null);
-        }}
-      />
+      {/* key: Entwurf startet pro Schüler*in neu mit den gespeicherten Werten. */}
+      {editStudentId !== null && (
+        <SchuelerBearbeitenModal
+          key={editStudentId}
+          open
+          onOpenChange={(v) => {
+            if (!v) setEditStudentId(null);
+          }}
+          studentId={editStudentId}
+          students={students}
+          faecher={faecher}
+          setRilzFach={setRilzFach}
+          setBvsa={setBvsa}
+          updateStudent={updateStudent}
+        />
+      )}
       <ConfirmDialog
         open={deleteStudentId !== null}
         onOpenChange={(v) => {

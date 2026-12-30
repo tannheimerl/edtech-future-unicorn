@@ -84,7 +84,9 @@ export const LernkontrolleEditModal = ({
       name: localName.trim(),
       fachId: localFachId,
       typ: localTyp,
-      stufe: [stufe],
+      // Der Dialog zeigt nur eine Stufe. Unverändert gelassen bleibt eine
+      // mehrstufige Angabe (z. B. [5, 6] aus einem Import) erhalten.
+      stufe: stufe === lernkontrolle.stufe?.[0] ? lernkontrolle.stufe : [stufe],
     });
 
     const finalLZ = localLernziele.filter((lz) => lz.label.trim());

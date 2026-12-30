@@ -47,7 +47,6 @@ export const LernzielEditSection = ({
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverKategorie, setDragOverKategorie] =
     useState<LernzielKategorie | null>(null);
-  const [dragOverRowId, setDragOverRowId] = useState<string | null>(null);
 
   const grundlegendRows: Row[] = [
     ...grundlegend.map((lz) => ({ ...lz, isPending: false })),
@@ -95,47 +94,23 @@ export const LernzielEditSection = ({
     if (!row.label.trim()) handleDelete(row.id);
   };
 
-  // Verschiebt `id` an die Position direkt vor `beforeId` (oder ans Ende der
-  // Kategorie, falls `beforeId` null oder nicht Teil von `value` ist) und
-  // setzt dabei ggf. die Kategorie um.
-  const moveItem = (
-    id: string,
-    kategorie: LernzielKategorie,
-    beforeId: string | null,
-  ) => {
-    const item = value.find((lz) => lz.id === id);
-    if (!item) return;
-    const rest = value.filter((lz) => lz.id !== id);
-    const updated = { ...item, kategorie };
-
-    let insertIndex = rest.findIndex((lz) => lz.id === beforeId);
-    if (insertIndex === -1) {
-      insertIndex = rest.length;
-      for (let i = rest.length - 1; i >= 0; i--) {
-        if (rest[i].kategorie === kategorie) {
-          insertIndex = i + 1;
-          break;
-        }
-      }
-    }
-
-    onChange([
-      ...rest.slice(0, insertIndex),
-      updated,
-      ...rest.slice(insertIndex),
-    ]);
+  // Ziehen wechselt nur die Kategorie (G ↔ A); die Position bleibt. Eine
+  // eigene Reihenfolge innerhalb der Kategorie würde nicht gespeichert (die
+  // Reihenfolge ist die Anlage-Reihenfolge, siehe SCHEMA.md) und nach dem
+  // nächsten Öffnen wieder zurückspringen.
+  const moveItem = (id: string, kategorie: LernzielKategorie) => {
+    if (!value.some((lz) => lz.id === id && lz.kategorie !== kategorie)) return;
+    onChange(value.map((lz) => (lz.id === id ? { ...lz, kategorie } : lz)));
   };
 
   const handleDrop = (
     kategorie: LernzielKategorie,
     e: React.DragEvent<HTMLDivElement>,
-    beforeId: string | null = null,
   ) => {
     const id = draggedId ?? e.dataTransfer.getData("text/plain");
-    if (id && id !== beforeId) moveItem(id, kategorie, beforeId);
+    if (id) moveItem(id, kategorie);
     setDraggedId(null);
     setDragOverKategorie(null);
-    setDragOverRowId(null);
   };
 
   const renderRow = (row: Row, idx: number, kategorie: LernzielKategorie) => {
@@ -150,7 +125,6 @@ export const LernzielEditSection = ({
                 e.stopPropagation();
                 e.dataTransfer.dropEffect = "move";
                 setDragOverKategorie(kategorie);
-                setDragOverRowId(row.id);
               }
         }
         onDrop={
@@ -159,7 +133,7 @@ export const LernzielEditSection = ({
             : (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                handleDrop(kategorie, e, row.id);
+                handleDrop(kategorie, e);
               }
         }
         className={cn(
@@ -167,9 +141,6 @@ export const LernzielEditSection = ({
           draggedId === row.id && "opacity-40",
         )}
       >
-        {dragOverRowId === row.id && draggedId && draggedId !== row.id && (
-          <span className="absolute inset-x-1 -top-px h-0.5 rounded-full bg-primary" />
-        )}
         <span className="relative w-4 h-4 shrink-0">
           <span
             className={cn(
@@ -190,7 +161,6 @@ export const LernzielEditSection = ({
               onDragEnd={() => {
                 setDraggedId(null);
                 setDragOverKategorie(null);
-                setDragOverRowId(null);
               }}
               className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing text-primary"
               aria-hidden="true"

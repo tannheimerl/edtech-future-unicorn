@@ -252,8 +252,10 @@ export const PruefungErstellenModal = ({
     });
   };
 
+  // Datum ist Pflicht: ohne Datum zeigt die Liste „Invalid Date“ und die
+  // Einordnung (zu beurteilen / geplant) stimmt nicht.
   const canProceedStep1 =
-    name.trim().length > 0 && !!fachId && selectedLzIds.size > 0;
+    name.trim().length > 0 && !!fachId && !!datum && selectedLzIds.size > 0;
   const canSubmit = selectedSchuelerIds.size > 0;
 
   // Auswahl in Vorlagen-Reihenfolge statt Klick-Reihenfolge speichern.
@@ -384,18 +386,18 @@ export const PruefungErstellenModal = ({
             </ModalRow>
           </div>
 
-          {!isEdit && (
+          {/* Beim Bearbeiten sichtbar, aber gesperrt — wie Fach und Vorlage. */}
             <div className="grid gap-1.5">
               <label
                 className={cn(
                   "flex items-center gap-3",
-                  fachId ? "cursor-pointer" : "opacity-50 cursor-not-allowed",
+                  fachId && !isEdit ? "cursor-pointer" : "opacity-50 cursor-not-allowed",
                 )}
               >
                 <input
                   type="checkbox"
                   checked={nurRilz}
-                  disabled={!fachId}
+                  disabled={!fachId || isEdit}
                   onChange={(e) => {
                     setNurRilz(e.target.checked);
                     setSelectedThemaIds(new Set());
@@ -416,7 +418,6 @@ export const PruefungErstellenModal = ({
                 </div>
               </label>
             </div>
-          )}
 
           <div className="grid gap-1.5">
             <ModalRow

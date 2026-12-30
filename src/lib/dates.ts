@@ -26,6 +26,8 @@ export const nowStamp = (): string => {
  * Zeitzone auf den Vortag fallen.
  */
 export const formatDateCH = (isoDate: string, options?: Intl.DateTimeFormatOptions): string => {
+  // Altdaten können ein leeres Datum haben — dann „–“ statt „Invalid Date“.
+  if (!isoDate) return '–'
   return new Date(isoDate + 'T00:00:00').toLocaleDateString('de-CH', options)
 }
 
@@ -44,6 +46,7 @@ export const daysUntil = (isoDate: string, today: string = todayISO()): number =
 
 /** Relative Tagesangabe: "heute", "morgen", "gestern", "in 3 Tagen", "vor 5 Tagen". */
 export const formatRelativeDays = (days: number): string => {
+  if (Number.isNaN(days)) return '' // kein Datum (Altdaten)
   if (days === 0) return 'heute'
   if (days === 1) return 'morgen'
   if (days === -1) return 'gestern'

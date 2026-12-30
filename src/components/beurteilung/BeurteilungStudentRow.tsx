@@ -126,6 +126,30 @@ export const StudentRow = ({
     })
   }, [debouncedRow]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Verlässt die Lehrperson das Grid, solange der Debounce noch läuft (< 500 ms
+  // nach dem Tippen), wird der Kommentar sofort gespeichert statt verworfen.
+  // Die Funktion wird nach jedem Render im Effect aktualisiert (nie im Render
+  // gelesen) und beim Unmount einmal aufgerufen.
+  const speichereAusstehendRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    speichereAusstehendRef.current = () => {
+      if ((row.kommentar || undefined) === (ergebnis?.kommentar || undefined)) return
+      onUpsert({
+        ...buildUpsertBase(ergebnisId.current, pruefungId, student.id, ergebnis),
+        kommentar: row.kommentar || undefined,
+      })
+    }
+  })
+  useEffect(() => () => speichereAusstehendRef.current(), [])
+
+  // Fokussierte Zeile (Sprung aus „leere Felder“) einmal in die Mitte scrollen.
+  // Ein Callback-Ref täte das bei jedem Re-Render erneut — jeder Statusklick in
+  // einer anderen Zeile sprang dann zurück.
+  const rowRef = useRef<HTMLTableRowElement>(null)
+  useEffect(() => {
+    if (fokus) rowRef.current?.scrollIntoView({ block: 'center' })
+  }, [fokus])
+
   // Deckend (muted 10 % auf card gemischt) statt bg-muted/10 — sonst scheinen
   // beim horizontalen Scrollen die Zellen durch die sticky Namensspalte.
   const rowBg = rowIdx % 2 === 0
@@ -169,7 +193,7 @@ export const StudentRow = ({
 
   return (
     <tr
-      ref={fokus ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined}
+      ref={rowRef}
       data-fokus={fokus || undefined}
       className={cn('transition-colors group', rowBg, fokus && 'ring-2 ring-inset ring-primary')}
     >

@@ -45,7 +45,8 @@ export const CreateLernkontrolleModal = ({
     if (open) {
       setStep("meta");
       setName("");
-      setLocalFachId("");
+      // Vorgewähltes Fach (z. B. „Neue Lernkontrolle“ in einem Fach) übernehmen.
+      setLocalFachId(fachId);
       setTyp(undefined);
       setStufe(undefined);
       setOpenRowId(null);

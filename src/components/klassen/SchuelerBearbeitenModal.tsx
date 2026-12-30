@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Icon } from "@/components/ui/Icon";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/shared/Modal";
-import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { SchuelerFields } from "@/components/klassen/SchuelerFields";
 import type { Schueler, Fach } from "@/types/domain";
 
+// Bearbeitet einen lokalen Entwurf: erst „Speichern“ schreibt Namen, bVSA und
+// RILZ-Fächer, „Abbrechen“ verwirft alles. RILZ wirkt auf die Klassenstatistik,
+// ein versehentlicher Klick darf darum nicht sofort gespeichert sein.
+// Der Aufrufer mountet den Dialog pro Schüler*in neu (`key`), damit der
+// Entwurf ohne Reset-Effect mit den aktuellen Werten startet.
 export const SchuelerBearbeitenModal = ({
   open,
   onOpenChange,
@@ -17,7 +20,6 @@ export const SchuelerBearbeitenModal = ({
   setRilzFach,
   setBvsa,
   updateStudent,
-  deleteStudent,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -30,20 +32,12 @@ export const SchuelerBearbeitenModal = ({
     id: string,
     patch: Partial<Pick<Schueler, "vorname" | "nachname">>,
   ) => void;
-  deleteStudent: (id: string) => void;
 }) => {
-  const [vorname, setVorname] = useState("");
-  const [nachname, setNachname] = useState("");
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-
   const student = students.find((s) => s.id === studentId);
-
-  useEffect(() => {
-    if (open && student) {
-      setVorname(student.vorname);
-      setNachname(student.nachname);
-    }
-  }, [open, studentId]);
+  const [vorname, setVorname] = useState(student?.vorname ?? "");
+  const [nachname, setNachname] = useState(student?.nachname ?? "");
+  const [bvsa, setBvsaEntwurf] = useState(!!student?.bvsa);
+  const [rilzFachIds, setRilzFachIds] = useState<string[]>(student?.rilzFachIds ?? []);
 
   if (!student) return null;
 
@@ -54,42 +48,52 @@ export const SchuelerBearbeitenModal = ({
         nachname: nachname.trim(),
       });
     }
+    if (bvsa !== !!student.bvsa) setBvsa(student.id, bvsa);
+    const vorher = student.rilzFachIds ?? [];
+    for (const fachId of rilzFachIds) {
+      if (!vorher.includes(fachId)) setRilzFach(student.id, fachId, true);
+    }
+    for (const fachId of vorher) {
+      if (!rilzFachIds.includes(fachId)) setRilzFach(student.id, fachId, false);
+    }
     onOpenChange(false);
   };
 
   return (
-    <>
-      <Modal
-        open={open}
-        onOpenChange={onOpenChange}
-        title="Schüler*in bearbeiten"
-        size="md"
-        footer={
-          <div className="flex items-center justify-between w-full gap-2">
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => onOpenChange(false)}>
-                Abbrechen
-              </Button>
-              <Button onClick={handleSave}>Speichern</Button>
-            </div>
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Schüler*in bearbeiten"
+      size="md"
+      footer={
+        <div className="flex items-center justify-between w-full gap-2">
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+              Abbrechen
+            </Button>
+            <Button onClick={handleSave}>Speichern</Button>
           </div>
+        </div>
+      }
+    >
+      <SchuelerFields
+        vorname={vorname}
+        nachname={nachname}
+        onVornameChange={setVorname}
+        onNachnameChange={setNachname}
+        bvsa={bvsa}
+        onBvsaChange={setBvsaEntwurf}
+        rilzFachIds={rilzFachIds}
+        onRilzFachToggle={(fachId, enabled) =>
+          setRilzFachIds((prev) =>
+            enabled
+              ? prev.includes(fachId) ? prev : [...prev, fachId]
+              : prev.filter((id) => id !== fachId),
+          )
         }
-      >
-        <SchuelerFields
-          vorname={vorname}
-          nachname={nachname}
-          onVornameChange={setVorname}
-          onNachnameChange={setNachname}
-          bvsa={!!student.bvsa}
-          onBvsaChange={(v) => setBvsa(student.id, v)}
-          rilzFachIds={student.rilzFachIds ?? []}
-          onRilzFachToggle={(fachId, enabled) =>
-            setRilzFach(student.id, fachId, enabled)
-          }
-          faecher={faecher}
-          onEnter={handleSave}
-        />
-      </Modal>
-    </>
+        faecher={faecher}
+        onEnter={handleSave}
+      />
+    </Modal>
   );
 };

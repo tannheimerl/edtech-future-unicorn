@@ -1,4 +1,4 @@
-import type { LezioExport } from '@/types/domain'
+import type { LezioExport, LezioExportLernziel, LernzielKategorie } from '@/types/domain'
 
 /**
  * Einlesen von `.lezio`-Importdateien für Einzel- und Mehrfach-Import.
@@ -14,13 +14,50 @@ export type LezioImportItem = {
   data: LezioExport
 }
 
-/** Parst und validiert den Inhalt einer einzelnen `.lezio`/`.json`-Datei. */
+const KATEGORIEN: LernzielKategorie[] = ['grundlegend', 'anspruchsvoll']
+const ungueltig = (): never => { throw new Error('Ungültiges Dateiformat') }
+const istText = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
+const istTextListe = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
+const istZahlenListe = (v: unknown): v is number[] =>
+  Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isFinite(x))
+
+/**
+ * Parst und validiert den Inhalt einer einzelnen `.lezio`/`.json`-Datei.
+ * Jedes Lernziel wird geprüft (Kategorie, Text), sonst wirft die Funktion und
+ * die Datei wird ganz übersprungen — vorher wurde die Lernkontrolle angelegt
+ * und ungültige Lernziele scheiterten danach einzeln an der Datenbank (halber
+ * Import). Exporte bis 0.2.5 heissen `thema` statt `lernkontrolle`.
+ */
 export const parseLezio = (text: string): LezioExport => {
-  const data = JSON.parse(text) as LezioExport
-  if (data.version !== '1' || !data.fachName || !data.lernkontrolle?.name) {
-    throw new Error('Ungültiges Dateiformat')
+  const raw: unknown = JSON.parse(text)
+  if (!raw || typeof raw !== 'object') return ungueltig()
+  const d = raw as Record<string, unknown>
+  const lk = (d.lernkontrolle ?? d.thema) as Record<string, unknown> | undefined
+  if (d.version !== '1' || !istText(d.fachName) || !lk || typeof lk !== 'object' || !istText(lk.name)) return ungueltig()
+  const rohLernziele = d.lernziele ?? []
+  if (!Array.isArray(rohLernziele)) return ungueltig()
+  const lernziele = rohLernziele.map((x): LezioExportLernziel => {
+    if (!x || typeof x !== 'object') return ungueltig()
+    const { kategorie, label, kriterien, beschreibung } = x as Record<string, unknown>
+    if (!KATEGORIEN.includes(kategorie as LernzielKategorie) || !istText(label)) return ungueltig()
+    return {
+      kategorie: kategorie as LernzielKategorie,
+      label: label.trim(),
+      ...(istTextListe(kriterien) && kriterien.length > 0 ? { kriterien } : {}),
+      ...(istText(beschreibung) ? { beschreibung } : {}),
+    }
+  })
+  return {
+    version: '1',
+    exportedAt: typeof d.exportedAt === 'string' ? d.exportedAt : '',
+    fachName: d.fachName.trim(),
+    lernkontrolle: {
+      name: lk.name.trim(),
+      typ: lk.typ === 'rilz' ? 'rilz' : 'standard',
+      stufe: istZahlenListe(lk.stufe) ? lk.stufe : [],
+    },
+    lernziele,
   }
-  return data
 }
 
 const isLezioEntry = (name: string): boolean => {
