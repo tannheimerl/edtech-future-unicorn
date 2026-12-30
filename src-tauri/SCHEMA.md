@@ -84,8 +84,8 @@ Reihenfolge: Es gibt keine Positionsspalte. Die Anlage-Reihenfolge (`rowid`,
 `upsert` behält sie) ist die Reihenfolge der Vorlage; gelesen wird mit
 `ORDER BY rowid`, Kopien werden in Vorlagen-Reihenfolge eingefügt. Angezeigt
 wird pro Lernkontrolle G vor A (`pruefungLernziele` in `src/lib/pruefungen.ts`).
-Drag & Drop im Bearbeiten-Dialog ändert deshalb nur die Kategorie, nicht die
-Position.
+Der Bearbeiten-Dialog bietet deshalb kein Drag & Drop an (auch kein Wechsel
+G ↔ A eines bestehenden Lernziels).
 
 ### `dim_lehrpersonen`
 | Spalte | Typ | Bemerkung |
