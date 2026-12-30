@@ -43,7 +43,10 @@ const main = async () => {
   // Echte Datenbank schützen: Einstellung sichern, auf Test-DB umbiegen, im finally zurück.
   const backup = fs.existsSync(SETTINGS) ? fs.readFileSync(SETTINGS) : null
   try {
-    if (!keepDb) for (const s of ['', '-wal', '-shm']) fs.rmSync(TEST_DB + s, { force: true })
+    if (!keepDb) for (const s of ['', '-wal', '-shm', '-journal']) fs.rmSync(TEST_DB + s, { force: true })
+    // Lezio öffnet nur eine vorhandene Datei (eine fehlende gilt als "nicht gefunden",
+    // z. B. Laufwerk getrennt). 0 Byte = gültige leere SQLite-Datenbank.
+    if (!fs.existsSync(TEST_DB)) fs.writeFileSync(TEST_DB, '')
     fs.mkdirSync(path.dirname(SETTINGS), { recursive: true })
     fs.writeFileSync(SETTINGS, JSON.stringify({ db_path: TEST_DB }, null, 2))
 

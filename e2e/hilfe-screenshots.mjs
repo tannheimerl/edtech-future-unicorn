@@ -803,6 +803,8 @@ const main = async () => {
       await ersterStart()
     }
     fs.mkdirSync(path.dirname(SETTINGS), { recursive: true })
+    // Lezio öffnet nur eine vorhandene Datei; 0 Byte = gültige leere SQLite-DB.
+    if (!fs.existsSync(DEMO_DB)) fs.writeFileSync(DEMO_DB, '')
     fs.writeFileSync(SETTINGS, JSON.stringify({ db_path: DEMO_DB }, null, 2))
     await launch()
     await fit()

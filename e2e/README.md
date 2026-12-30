@@ -36,6 +36,27 @@ npm run test:e2e -- --skip=08 # ohne Mengentest (spart ~3 min)
 
 Bekannte Bugs sind normale Checks und bleiben rot, bis sie behoben sind (siehe Ausgabe/`report.json`).
 
+## Upgrade-Check (0.2.9 → aktuelle Version)
+
+Öffnet eine Datenbank aus der veröffentlichten Version mit dem aktuellen Build und prüft, dass
+jede Prüfung danach exakt dieselben Versuche, Teilnehmenden, Lernziele und Kommentare zeigt.
+
+```sh
+npx tauri build --debug --no-bundle                 # aktueller Stand als app.exe
+node e2e/upgrade-check.mjs --fixture                # künstliche 0.2.9-DB (e2e/fixtures/v029-db.mjs)
+node e2e/upgrade-check.mjs --source="C:\…\kopie.db" # echte DB – nur eine KOPIE angeben
+```
+
+- Die Quelle wird nur gelesen und kopiert (Hash-Vergleich am Ende). Gearbeitet wird auf
+  `e2e/.out/upgrade/lezio.db`; die App startet zweimal (der 2. Start darf nichts mehr schreiben).
+- Geprüft werden zusätzlich: Zeilenzahlen, Anzahl Vorlagen, Status-Umstellung, `integrity_check`,
+  Fremdschlüssel, Waisen, Sicherungen neben der DB.
+- Ergebnis: PASS/FAIL pro Prüfung; Details in `e2e/.out/upgrade/` (`vorher.json`, `nachher.json`,
+  `abweichungen.json`). Echte Datenbanken enthalten Schülernamen — `e2e/.out` ist ignoriert, die
+  Quelle selbst gehört nie ins Repo.
+- Downgrade-Probe: alte Version in einem `git worktree` bauen und mit
+  `LEZIO_E2E_EXE=<worktree>\src-tauri\target\debug\app.exe` gegen die umgestellte Kopie starten.
+
 ## Neue Checks schreiben
 
 - Bausteine stehen in `e2e/lib.mjs`: `openKlasse`, `openLK`, `createVorlage`, `createKlassenLK`,

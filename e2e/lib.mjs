@@ -87,13 +87,16 @@ export const restart = async () => {
 
 // ── DB (readonly, unabhängig vom UI) ──────────────────────────────────────────
 
-export const q = (sql, ...params) => {
-  const conn = new Database(TEST_DB, { readonly: true, fileMustExist: true })
+export const qAt = (dbPath, sql, ...params) => {
+  const conn = new Database(dbPath, { readonly: true, fileMustExist: true })
   try { return conn.prepare(sql).all(...params) } finally { conn.close() }
 }
 
+export const q = (sql, ...params) => qAt(TEST_DB, sql, ...params)
+
 // Verwaiste Referenzen: Fremdschlüssel + die JSON-Referenzen, die SQLite nicht kennt.
-export const orphanReport = () => {
+export const orphanReport = (dbPath = TEST_DB) => {
+  const q = (sql, ...params) => qAt(dbPath, sql, ...params)
   const fk = q('PRAGMA foreign_key_check')
   const schueler = new Set(q('SELECT id FROM dim_schueler').map((r) => r.id))
   const lernziele = new Set(q('SELECT id FROM dim_lernziele').map((r) => r.id))
