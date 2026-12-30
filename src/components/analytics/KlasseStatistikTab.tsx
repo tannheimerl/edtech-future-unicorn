@@ -34,10 +34,15 @@ import {
 export const KlasseStatistikTab = ({
   klassId,
   initialSchuelerId,
+  initialFachId,
+  initialPruefungId,
 }: {
   klassId: string;
   /** Vorgewählte*r Schüler*in (Sprung aus dem Schüler-Tab). */
   initialSchuelerId?: string | null;
+  /** Vorgewähltes Fach + Lernkontrolle (Sprung aus dem Beurteilungs-Tab). */
+  initialFachId?: string | null;
+  initialPruefungId?: string | null;
 }) => {
   const {
     classes,
@@ -48,11 +53,13 @@ export const KlasseStatistikTab = ({
     getStudentsForClass,
   } = useData();
 
-  const [chosenFachId, setChosenFachId] = useState("");
+  const [chosenFachId, setChosenFachId] = useState(initialFachId ?? "");
   const [chosenSchuelerId, setChosenSchuelerId] = useState(
     initialSchuelerId ?? "",
   );
-  const [chosenPruefungId, setChosenPruefungId] = useState("");
+  const [chosenPruefungId, setChosenPruefungId] = useState(
+    initialPruefungId ?? "",
+  );
   const [kat, setKat] = useState<StatistikKat>("all");
   const [ansicht, setAnsicht] = useState<StatistikAnsicht>("dashboard");
   const [ebene, setEbene] = useState<StatistikEbene>("fach");

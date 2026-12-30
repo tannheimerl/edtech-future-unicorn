@@ -75,21 +75,23 @@ const KlasseDetailPage = () => {
   const [beurteilungPruefungId, setBeurteilungPruefungId] = useState<
     string | null
   >(null);
-  // Schüler*in, auf die der Statistik-Tab vorgefiltert wird (Sprung aus „Schüler“).
-  const [statistikSchuelerId, setStatistikSchuelerId] = useState<
-    string | null
-  >(null);
+  // Vorfilter des Statistik-Tabs (Sprung aus „Schüler“ oder „Beurteilung“).
+  const [statistikFilter, setStatistikFilter] = useState<{
+    schuelerId?: string;
+    fachId?: string;
+    pruefungId?: string;
+  } | null>(null);
   const changeTab = (next: KlasseTab) => {
     setBeurteilungPruefungId(null);
-    setStatistikSchuelerId(null);
+    setStatistikFilter(null);
     setTab(next);
   };
   const openBeurteilung = (pruefungId: string) => {
     setBeurteilungPruefungId(pruefungId);
     setTab("beurteilung");
   };
-  const openStatistik = (schuelerId: string) => {
-    setStatistikSchuelerId(schuelerId);
+  const openStatistik = (filter: NonNullable<typeof statistikFilter>) => {
+    setStatistikFilter(filter);
     setTab("statistik");
   };
   const [editingName, setEditingName] = useState(false);
@@ -324,7 +326,7 @@ const KlasseDetailPage = () => {
                             <IconButton
                               onClick={(e) => {
                                 e.stopPropagation();
-                                openStatistik(student.id);
+                                openStatistik({ schuelerId: student.id });
                               }}
                               aria-label="Statistik anzeigen"
                               title="Statistik anzeigen"
@@ -367,6 +369,9 @@ const KlasseDetailPage = () => {
           key={beurteilungPruefungId ?? "liste"}
           klassId={klassId}
           initialPruefungId={beurteilungPruefungId}
+          onOpenStatistik={(p) =>
+            openStatistik({ fachId: p.fachId, pruefungId: p.id })
+          }
         />
       )}
 
@@ -374,9 +379,15 @@ const KlasseDetailPage = () => {
       {/* Statistik tab */}
       {tab === "statistik" && (
         <KlasseStatistikTab
-          key={statistikSchuelerId ?? "klasse"}
+          key={
+            statistikFilter?.schuelerId ??
+            statistikFilter?.pruefungId ??
+            "klasse"
+          }
           klassId={klassId}
-          initialSchuelerId={statistikSchuelerId}
+          initialSchuelerId={statistikFilter?.schuelerId}
+          initialFachId={statistikFilter?.fachId}
+          initialPruefungId={statistikFilter?.pruefungId}
         />
       )}
 

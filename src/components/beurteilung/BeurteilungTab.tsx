@@ -32,11 +32,17 @@ type Props = {
   klassId: string;
   /** Beim Öffnen direkt diese Lernkontrolle zeigen (z. B. aus dem Berichte-Tab). */
   initialPruefungId?: string | null;
+  /** Sprung in den Statistik-Tab, vorgefiltert auf diese Lernkontrolle. */
+  onOpenStatistik?: (p: Pruefung) => void;
 };
 
 type StatusFilter = "" | PruefungDringlichkeit;
 
-export const BeurteilungTab = ({ klassId, initialPruefungId = null }: Props) => {
+export const BeurteilungTab = ({
+  klassId,
+  initialPruefungId = null,
+  onOpenStatistik,
+}: Props) => {
   const {
     getPruefungenForKlasse,
     getStudentsForClass,
@@ -139,6 +145,12 @@ export const BeurteilungTab = ({ klassId, initialPruefungId = null }: Props) => 
     }
   };
 
+  // Statistik zählt nur abgeschlossene; „nur RILZ“ fehlt in der Klassenansicht.
+  const statistikFor = (p: Pruefung) =>
+    onOpenStatistik && p.status === "abgeschlossen" && !p.nurRilz
+      ? () => onOpenStatistik(p)
+      : undefined;
+
   const renderRow = (p: Pruefung) => (
     <PruefungListRow
       key={p.id}
@@ -158,6 +170,7 @@ export const BeurteilungTab = ({ klassId, initialPruefungId = null }: Props) => 
       onEdit={() => setEditId(p.id)}
       onToggleComplete={() => handleToggleComplete(p)}
       onDelete={() => setConfirmDeleteId(p.id)}
+      onStatistik={statistikFor(p)}
     />
   );
 
@@ -272,6 +285,7 @@ export const BeurteilungTab = ({ klassId, initialPruefungId = null }: Props) => 
 
   // ── Detailansicht: Prüfungs-Grid ─────────────────────────────────────────
   if (activePruefung) {
+    const openStatistik = statistikFor(activePruefung);
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
@@ -292,6 +306,15 @@ export const BeurteilungTab = ({ klassId, initialPruefungId = null }: Props) => 
             </nav>
           </div>
           <div className="flex items-center gap-2">
+            {openStatistik && (
+              <IconButton
+                onClick={openStatistik}
+                title="Statistik anzeigen"
+                aria-label="Statistik anzeigen"
+              >
+                <Icon name="insights" size={16} />
+              </IconButton>
+            )}
             <IconButton
               onClick={() => setEditId(activePruefung.id)}
               title="Lernkontrolle bearbeiten"

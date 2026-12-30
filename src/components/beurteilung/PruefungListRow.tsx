@@ -26,6 +26,8 @@ type Props = {
   onEdit: () => void;
   onToggleComplete: () => void;
   onDelete: () => void;
+  /** Sprung in die vorgefilterte Statistik — nur bei abgeschlossenen gesetzt. */
+  onStatistik?: () => void;
 };
 
 export const PruefungListRow = ({
@@ -42,6 +44,7 @@ export const PruefungListRow = ({
   onEdit,
   onToggleComplete,
   onDelete,
+  onStatistik,
 }: Props) => {
   const abgeschlossen = p.status === "abgeschlossen";
   const days = daysUntil(p.datum, today);
@@ -141,8 +144,20 @@ export const PruefungListRow = ({
         )}
       </button>
 
-      {/* Actions — hover reveal */}
-      <div className="relative flex items-center gap-0.5 shrink-0 opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto">
+      {/* Actions — immer sichtbar. Ohne Statistik-Knopf hält ein Platzhalter
+          die Breite, damit die Status-Chips aller Zeilen bündig stehen. */}
+      <div className="relative flex items-center gap-0.5 shrink-0">
+        {onStatistik ? (
+          <IconButton
+            onClick={onStatistik}
+            title="Statistik anzeigen"
+            aria-label="Statistik anzeigen"
+          >
+            <Icon name="insights" size={16} />
+          </IconButton>
+        ) : (
+          <span aria-hidden className="size-6 shrink-0" />
+        )}
         <IconButton
           onClick={onToggleComplete}
           title={abgeschlossen ? "Abschluss aufheben" : "Abschliessen"}
