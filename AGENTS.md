@@ -30,8 +30,9 @@ Lernziel, Prüfung/Lernkontrolle, RILZ, bVSA) are used verbatim in code.
   ad-hoc `text-[10px]` etc.). Regular scale: `text-xs` = 12px, `text-sm` =
   14px, `text-base` = 16px. Headings use the dedicated `heading-xs` (16px)
   through `heading-2xl` (40px) tokens instead of ad-hoc `text-Nxl` sizes. The
-  one exception is `SchuelerBerichtPDF.tsx`, whose react-pdf `fontSize`
-  values are print-layout styles, not on-screen text.
+  exceptions are the react-pdf files (`SchuelerBerichtPDF.tsx`,
+  `ElterngespraechPDF.tsx`), whose `fontSize` values are print-layout
+  styles, not on-screen text.
 
 ## Reuse before you write — these helpers already exist
 
@@ -49,6 +50,7 @@ mistake in this codebase's history:
 | RILZ skip rule / adjusted score / KPIs | `isLZSkipped`, `adjustedLZScore`, `computeStudentKpis`, `computeKlasseStats`, `isSpecialStudent`, `competencyPct` from `lib/student-kpis`                                                |
 | PDF/ZIP report download                | `downloadBerichte`, `sanitizeFilename` from `lib/berichtUtils`                                                                                                                           |
 | Lezio file import flow                 | `useLezioImport()` hook + `<LezioImportModal imp={…}/>` — never re-implement the parse/Zuordnung/feedback pipeline                                                                       |
+| Vorlage vs. Klassen-Kopie             | `isVorlage`, `kopienDerPruefung`, `buildVorlageKopie` from `lib/vorlagen` — a Prüfung never points at Vorlagen-Lernziele; it gets its own copy (marker `autor = 'pruefung:<id>'`). Filter Vorlagen views with `isVorlage` |
 | Status cycle cell                      | `StatusCell` / `nextStatus` from `components/shared/StatusCell`                                                                                                                          |
 | Modal dropdown option list             | `ModalOptionList` (inside `ModalRow`)                                                                                                                                                    |
 | Lernziel add/edit/delete step          | `LernzielEditSection` (used by both Thema edit modals)                                                                                                                                   |
