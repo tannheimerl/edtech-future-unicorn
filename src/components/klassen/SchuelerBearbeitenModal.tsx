@@ -87,6 +87,7 @@ export const SchuelerBearbeitenModal = ({
             setRilzFach(student.id, fachId, enabled)
           }
           faecher={faecher}
+          onEnter={handleSave}
         />
       </Modal>
     </>

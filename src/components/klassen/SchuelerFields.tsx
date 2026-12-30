@@ -34,6 +34,7 @@ export const SchuelerFields = ({
   onRilzFachToggle,
   faecher,
   autoFocus = true,
+  onEnter,
 }: {
   vorname: string;
   nachname: string;
@@ -45,7 +46,15 @@ export const SchuelerFields = ({
   onRilzFachToggle: (fachId: string, enabled: boolean) => void;
   faecher: Fach[];
   autoFocus?: boolean;
+  /** Enter in einem Namensfeld speichert (wie der Speichern-Button). */
+  onEnter?: () => void;
 }) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter" || !onEnter) return;
+    e.preventDefault();
+    onEnter();
+  };
+
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-1 gap-2">
@@ -60,6 +69,7 @@ export const SchuelerFields = ({
             id="schueler-vorname"
             value={vorname}
             onChange={(e) => onVornameChange(e.target.value)}
+            onKeyDown={handleKeyDown}
             placeholder="Vorname"
             className="h-8 text-sm"
             autoFocus={autoFocus}
@@ -76,6 +86,7 @@ export const SchuelerFields = ({
             id="schueler-nachname"
             value={nachname}
             onChange={(e) => onNachnameChange(e.target.value)}
+            onKeyDown={handleKeyDown}
             placeholder="Nachname"
             className="h-8 text-sm"
           />

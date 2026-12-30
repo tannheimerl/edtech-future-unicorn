@@ -35,7 +35,7 @@ export const SortMenu = <T extends string>({
         </span>
         <Icon name="expand_more" size={16} className="shrink-0" />
       </PopoverTrigger>
-      <PopoverContent className="p-1.5 w-52" align="start" side="bottom">
+      <PopoverContent dropdown className="p-1.5 w-52" align="start">
         <ModalOptionList
           options={options}
           current={value}

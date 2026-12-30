@@ -28,8 +28,7 @@ export const SchuelerFormModal = ({
     }
   }, [open, initialVorname, initialNachname])
 
-  const handleSubmit = (e?: React.FormEvent) => {
-    e?.preventDefault()
+  const handleSubmit = () => {
     if (!vorname.trim() && !nachname.trim()) return
     onSubmit(vorname.trim(), nachname.trim(), { bvsa, rilzFachIds })
     onOpenChange(false)
@@ -48,23 +47,22 @@ export const SchuelerFormModal = ({
         </>
       }
     >
-      <form onSubmit={handleSubmit}>
-        <SchuelerFields
-          vorname={vorname}
-          nachname={nachname}
-          onVornameChange={setVorname}
-          onNachnameChange={setNachname}
-          bvsa={bvsa}
-          onBvsaChange={setBvsa}
-          rilzFachIds={rilzFachIds}
-          onRilzFachToggle={(fachId, enabled) =>
-            setRilzFachIds((prev) =>
-              enabled ? [...prev, fachId] : prev.filter((id) => id !== fachId)
-            )
-          }
-          faecher={faecher}
-        />
-      </form>
+      <SchuelerFields
+        vorname={vorname}
+        nachname={nachname}
+        onVornameChange={setVorname}
+        onNachnameChange={setNachname}
+        bvsa={bvsa}
+        onBvsaChange={setBvsa}
+        rilzFachIds={rilzFachIds}
+        onRilzFachToggle={(fachId, enabled) =>
+          setRilzFachIds((prev) =>
+            enabled ? [...prev, fachId] : prev.filter((id) => id !== fachId)
+          )
+        }
+        faecher={faecher}
+        onEnter={handleSubmit}
+      />
     </Modal>
   )
 }

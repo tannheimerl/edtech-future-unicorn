@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { openHilfe } from "@/lib/hilfe";
 import { cn } from "@/lib/utils";
 import type { WithClassName } from "@/types";
 
@@ -61,6 +62,16 @@ export const Header = ({ siteName = "Lezio", className }: HeaderProps) => {
                 </li>
               );
             })}
+            <li>
+              <button
+                type="button"
+                onClick={() => void openHilfe()}
+                className="flex items-center gap-2 px-2 py-1 rounded-md text-sm font-medium transition-all whitespace-nowrap text-muted-foreground hover:text-foreground hover:bg-accent/60"
+              >
+                <Icon name="help" size={16} />
+                Hilfe
+              </button>
+            </li>
           </ul>
         </nav>
       </div>

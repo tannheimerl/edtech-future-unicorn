@@ -81,22 +81,24 @@ const KlassenPage = () => {
       )}
 
       {/* Class list */}
-      <div className="space-y-4">
+      <div className="space-y-2">
         {myClasses.map((klasse) => {
           const students = getStudentsForClass(klasse.id);
 
           return (
             <div
               key={klasse.id}
-              className="group cursor-pointer rounded-2xl border border-border bg-card p-3 transition-all duration-150 hover:shadow-md"
+              className="group cursor-pointer rounded-2xl border border-border bg-card px-3 py-2 transition-all duration-150 hover:shadow-md"
               onClick={() =>
                 router.push(`/klassen/detail?klassId=${klasse.id}`)
               }
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="flex gap-2 flex-col">
-                  <h4>{klasse.name}</h4>
-                  <span>{students.length} Schüler*innen</span>
+                <div className="flex items-baseline gap-3">
+                  <h5>{klasse.name}</h5>
+                  <span className="text-sm text-muted-foreground">
+                    {students.length} Schüler*innen
+                  </span>
                 </div>
 
                 {/* Actions */}

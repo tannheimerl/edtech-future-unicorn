@@ -1,42 +1,46 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Icon } from "@/components/ui/Icon"
+import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 
-export const ModalRow = ({ label, displayValue, placeholder, open, onOpenChange, disabled = false, children }: {
+/**
+ * Dropdown-Feld für Formulare: Label darüber, Trigger im Look von Input/Select,
+ * Optionen (meist `ModalOptionList`) in einem Popover in Feldbreite.
+ */
+export const ModalRow = ({ label, displayValue, placeholder, open, onOpenChange, disabled = false, autoFocus = false, children }: {
   label: string
   displayValue?: string
   placeholder?: string
   open: boolean
   onOpenChange: (v: boolean) => void
   disabled?: boolean
+  autoFocus?: boolean
   children: ReactNode
 }) => {
+  const id = useId()
   return (
-    <div className="w-full min-w-0">
+    <div className="grid w-full min-w-0 gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
       <Popover open={disabled ? false : open} onOpenChange={disabled ? undefined : onOpenChange}>
         <PopoverTrigger
+          id={id}
           disabled={disabled}
+          autoFocus={autoFocus}
           className={cn(
-            'w-full min-w-0 max-w-full flex items-center gap-3 rounded-lg border border-border/60 px-3 py-2 transition-colors text-left',
-            disabled ? 'opacity-60 cursor-not-allowed' : 'hover:bg-accent/30',
+            'h-5 w-full min-w-0 flex items-center gap-2 rounded-md border border-input bg-transparent px-2 py-1 text-sm text-left transition-colors outline-none focus:border-ring focus:ring-2 focus:ring-ring/50',
+            disabled ? 'cursor-not-allowed bg-input/50 opacity-50' : 'cursor-pointer',
           )}
         >
-          <span className="text-xs text-muted-foreground shrink-0 w-16">{label}</span>
-          <span className={cn(
-            'flex-1 min-w-0 truncate text-xs',
-            displayValue ? 'text-foreground font-medium' : 'text-muted-foreground/40'
-          )}>
+          <span className={cn('flex-1 min-w-0 truncate', displayValue ? 'text-foreground' : 'text-muted-foreground')}>
             {displayValue ?? placeholder ?? '—'}
           </span>
-          {!disabled && (
-            <Icon name="expand_more" size={16} className="text-muted-foreground shrink-0" />
-          )}
+          <Icon name="expand_more" size={16} className="text-muted-foreground shrink-0" />
         </PopoverTrigger>
         {!disabled && (
-          <PopoverContent className="p-1.5 w-52 max-h-[var(--available-height)] overflow-y-auto" align="start" side="bottom" collisionAvoidance={{ side: 'none', align: 'none' }}>
+          <PopoverContent dropdown className="p-1.5 w-[var(--anchor-width)] overflow-y-auto" align="start">
             {children}
           </PopoverContent>
         )}
