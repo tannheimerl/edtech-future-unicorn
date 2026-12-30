@@ -24,7 +24,15 @@ Lernziel, Prüfung/Lernkontrolle, RILZ, bVSA) are used verbatim in code.
   `src/components/shared/` holds cross-domain building blocks,
   `src/components/ui/` the primitives. Keep it that way: new helpers go into
   `src/lib/`, new subcomponents get their own file — don't grow page files.
-- Domain types live in `src/types/domain.ts`.
+- Domain types live in `src/types/domain.ts`. The DB schema, the meaning of
+  every column, the delete cascades, the RILZ rule and the upgrade path are
+  documented in `src-tauri/SCHEMA.md` — keep it in sync.
+- **Deleting across domains** (Prüfung, Klasse, Schüler*in, Fach, Lernkontrolle,
+  Lernziel) goes through the wrappers in `DataContext`, which also clean the
+  dependent state (copies, attempts in the student JSON, comments, results).
+  Don't call the per-hook delete functions directly.
+- **Write errors:** call `notifyDbError(err)` — it shows one toast per burst
+  and reloads the stored state (`registerDbResync`). Never swallow errors.
 - **Typography scale** (defined in `src/app/globals.css`): `text-xs` (12px) is
   the smallest text allowed anywhere in the app — never go below it (no
   ad-hoc `text-[10px]` etc.). Regular scale: `text-xs` = 12px, `text-sm` =
@@ -47,14 +55,16 @@ mistake in this codebase's history:
 | Avg % over statuses / counts           | `statusAvgPct(statuses)` / `weightedPct(reached, partial, total)` from `lib/utils`                                                                                                       |
 | Color for a progress %                 | `scoreColor` (text), `scoreBarColor` (bg), `scoreChipClasses` (chip) — all use the canonical **75 / 25** thresholds; do not invent new ones                                              |
 | "Vorname Nachname"                     | `fullName(s)` from `lib/utils`                                                                                                                                                           |
-| RILZ skip rule / adjusted score / KPIs | `isLZSkipped`, `adjustedLZScore`, `computeStudentKpis`, `computeKlasseStats`, `isSpecialStudent`, `competencyPct` from `lib/student-kpis`                                                |
-| PDF/ZIP report download                | `downloadBerichte`, `sanitizeFilename` from `lib/berichtUtils`                                                                                                                           |
+| RILZ rules                             | `isLZSkipped` (A-LZ in a regular Prüfung don't count for the child) from `lib/student-kpis`; class values via `collectStatCells({ klassenwerte: true })` / `zaehltFuerKlasse`, single-child views without class comparison via `ohneKlassenvergleich` from `lib/statistik` — see SCHEMA.md › Fachregel RILZ |
+| Statistik / Elterngespräch numbers     | `collectStatCells` → `countCells` / `klassenSchnitt` / `schuelerKpis` from `lib/statistik`; `buildElterngespraech` from `lib/elterngespraech` (same object for dashboard and PDF). Status in a Prüfung = `pruefungStatus` from `lib/versuche` (last attempt of that Prüfung) |
+| Bewertet / Fortschritt of a Prüfung    | `isPruefungStudentBewertet` (`lib/student-kpis`), `pruefungFortschritt`, `bewertungsZellen` (`lib/pruefungen`) |
+| PDF/ZIP report download                | `buildSchuelerBerichtProps` (same content for preview and download), `downloadBerichte` (returns the saved path or `null` on cancel; unique file names), `sanitizeFilename` from `lib/berichtUtils` |
 | Lezio file import flow                 | `useLezioImport()` hook + `<LezioImportModal imp={…}/>` — never re-implement the parse/Zuordnung/feedback pipeline                                                                       |
-| Vorlage vs. Klassen-Kopie             | `isVorlage`, `kopienDerPruefung`, `buildVorlageKopie` from `lib/vorlagen` — a Prüfung never points at Vorlagen-Lernziele; it gets its own copy (marker `autor = 'pruefung:<id>'`). Filter Vorlagen views with `isVorlage` |
-| Status cycle cell                      | `StatusCell` / `nextStatus` from `components/shared/StatusCell`                                                                                                                          |
+| Vorlage vs. Klassen-Kopie             | `isVorlage`, `kopienDerPruefung`, `buildVorlageKopie`, `pruefungenMitFach` from `lib/vorlagen` — a Prüfung never points at Vorlagen-Lernziele; it gets its own copy (marker `autor = 'pruefung:<id>'`). Filter Vorlagen views with `isVorlage`. A Fach used by Prüfungen can't be deleted |
+| Status cell / picker                   | `StatusCell`, `HoverStatusPicker`, `STATUS_LABEL` from `components/shared/StatusCell` |
 | Modal dropdown option list             | `ModalOptionList` (inside `ModalRow`)                                                                                                                                                    |
-| Lernziel add/edit/delete step          | `LernzielEditSection` (used by both Thema edit modals)                                                                                                                                   |
-| Analytics tiles/bars/filters           | `components/analytics/shared.tsx` (KpiTile, LZStatusBar, FilterBar, …)                                                                                                                   |
+| Lernziel add/edit/delete step          | `LernzielEditSection` (Lernkontrolle edit modal); drag & drop only switches G ↔ A — order is the creation order (no position column) |
+| Statistik bars / counters              | `statusSegmente`, `bearbeitungSegmente`, `statusZaehler` from `components/analytics/shared.tsx`; dashboard tiles `DashboardKpiTile` |
 | Segmented/stacked progress bar         | `ProgressBar` from `components/shared/ProgressBar` (segments API)                                                                                                                        |
 | Icon                                   | `Icon` from `components/ui/Icon` (Material Symbols glyph) — `size` is in px and must land on the **16px ladder in 8px steps** (16, 24, 32, …), never an arbitrary value like 10/12/14/20 |
 
@@ -85,3 +95,13 @@ mistake in this codebase's history:
 - A plain `next dev` browser preview shows the load-error state because data
   comes from the Tauri SQLite plugin; real smoke tests need
   `npm run tauri:dev`.
+- **Tests that touch real behaviour:** `npm run test:e2e -- --build` (real
+  desktop app against its own test DB, see `e2e/README.md`),
+  `npx tsx scripts/check-umstellung.ts` (upgrade logic incl. every crash
+  point), `node e2e/upgrade-check.mjs --fixture` / `--source=<copy>`
+  (0.2.9 database → current build, must stay all PASS), `cargo test --lib`
+  in `src-tauri`.
+- **Never point a dev tool at a real database:** `npm run seed` requires
+  `--db=<path>` and wipes that file; the e2e scripts swap
+  `db-settings.json` and restore it. Real teacher databases (student names)
+  never go into the repo — only copies outside it.
