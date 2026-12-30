@@ -27,3 +27,7 @@ tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+tauri-plugin-opener = "2"
+# Eigene Verbindung für die Schema-Umstellung (src/db_migrate.rs). Gleiche
+# Version und Features wie in tauri-plugin-sql, damit kein zweites SQLite entsteht.
+sqlx = { version = "0.8", default-features = false, features = ["sqlite", "runtime-tokio"] }
