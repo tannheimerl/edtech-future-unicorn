@@ -193,7 +193,7 @@ const flow = async () => {
   await tab('Statistik')
   await sleep(1000)
   const ausTxt = await p.locator('main').innerText()
-  check('Statistik: «1 nicht bearbeitet» und «1 ausstehend» separat', /4 erreicht · 0 teilweise · 0 nicht · 1 nicht bearbeitet · 1 ausstehend/.test(ausTxt),
+  check('Statistik: «1 nicht bearbeitet» und «1 ausstehend» separat', /4 erreicht · 0 teilweise · 0 nicht erreicht · 1 nicht bearbeitet · 1 ausstehend/.test(ausTxt),
     ausTxt.match(/\d+ erreicht · [^\n]*/)?.[0])
   await shot('10-statistik-ausstehend')
 }

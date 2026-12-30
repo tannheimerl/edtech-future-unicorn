@@ -3,7 +3,7 @@ import {
   app, restart, q, check, shot, nav, dialog, popover, sleep, tab,
   openKlasse, openLK, gridZeile, chips, titles, setStatus, confirmDelete,
   createFach, createVorlage, createKlassenLK, speicherFehler, orphanReport, schuelerZeile, STATUS,
-  berichtLK, lkZeile,
+  lkZeile,
 } from '../lib.mjs'
 import { KLASSE_NEU, FACH, VORLAGE, BEWERTUNGEN } from './data.mjs'
 import { ZWEITE_LK } from './06-schueler-loeschen.mjs'
@@ -21,8 +21,12 @@ const confirm = async () => {
 const pruefungId = (name) => q('SELECT id FROM fact_pruefungen WHERE name = ?', name)[0]?.id
 const versucheZu = (id) => q('SELECT COUNT(*) n FROM dim_schueler WHERE lernziel_versuche LIKE ?', `%${id}%`)[0].n
 const kopienZu = (id) => q('SELECT COUNT(*) n FROM dim_lernkontrollen WHERE autor = ?', `pruefung:${id}`)[0].n
+// Ohne abgeschlossene Lernkontrolle zeigt die Statistik keinen Filter — dann ist
+// die gelöschte Lernkontrolle dort sicher auch nicht wählbar.
 const optionenImFilter = async (label) => {
-  await app.page.getByRole('button', { name: new RegExp(label) }).first().click()
+  const knopf = app.page.getByRole('button', { name: new RegExp(label) })
+  if (!(await knopf.count())) return ''
+  await knopf.first().click()
   await sleep(300)
   const t = await popover().innerText().catch(() => '')
   await app.page.keyboard.press('Escape')
@@ -51,7 +55,11 @@ const flow = async () => {
   check('Statistik-Filter „Prüfung“ ohne sie', !(await optionenImFilter('Prüfung')).includes(ZWEITE_LK))
   await tab('Berichte')
   await sleep(400)
-  check('Berichte-Auswahl ohne sie', await berichtLK(ZWEITE_LK).count() === 0)
+  await p.locator('[data-slot="popover-trigger"]').nth(1).click() // Dropdown „Lernkontrolle“
+  await sleep(300)
+  const berichtOptionen = await popover().innerText().catch(() => '')
+  await p.keyboard.press('Escape')
+  check('Berichte-Auswahl ohne sie', !berichtOptionen.includes(ZWEITE_LK), berichtOptionen.replace(/\s+/g, ' '))
   check('DB: Prüfung weg', q('SELECT 1 FROM fact_pruefungen WHERE id = ?', lkId).length === 0)
   check('DB: Ergebnisse weg', q('SELECT 1 FROM fact_pruefung_ergebnisse WHERE pruefung_id = ?', lkId).length === 0)
   check('DB: Vorlagen-Kopie + deren Lernziele weg', kopienZu(lkId) === 0)
@@ -94,9 +102,29 @@ const flow = async () => {
   await sleep(1000)
   const fachId = q('SELECT id FROM dim_faecher WHERE name = ?', TESTFACH)[0].id
   const fachLkId = pruefungId(TESTVORLAGE)
-  await nav('Vorlagen für Lernkontrollen')
-  await p.getByText(TESTFACH, { exact: true }).first().hover()
-  await p.getByRole('button', { name: `${TESTFACH} löschen` }).click({ force: true })
+  const fachLoeschenKlicken = async () => {
+    await nav('Vorlagen für Lernkontrollen')
+    await p.getByText(TESTFACH, { exact: true }).first().hover()
+    await p.getByRole('button', { name: `${TESTFACH} löschen` }).click({ force: true })
+    await sleep(300)
+  }
+
+  // Solange eine Klasse das Fach nutzt: gesperrt, nichts wird gelöscht.
+  await fachLoeschenKlicken()
+  check('Fach in Verwendung: Hinweis statt Löschen', await dialog().getByText('Fach kann nicht gelöscht werden').count() > 0)
+  check('Hinweis nennt die Lernkontrolle der Klasse', await dialog().getByText(TESTVORLAGE).count() > 0)
+  await dialog().getByRole('button', { name: 'Verstanden' }).click()
+  await sleep(300)
+  check('DB: Fach + Lernkontrolle der Klasse noch da',
+    q('SELECT 1 FROM dim_faecher WHERE id = ?', fachId).length === 1 && !!pruefungId(TESTVORLAGE))
+
+  // Erst die Lernkontrolle in der Klasse löschen, dann das Fach.
+  await openKlasse(KLASSE_NEU)
+  await openLK(TESTVORLAGE)
+  await p.getByRole('button', { name: 'Lernkontrolle löschen' }).first().click()
+  await confirm()
+  await sleep(1000)
+  await fachLoeschenKlicken()
   await confirm()
   await sleep(500)
   check('Fach löschen ohne Speicherfehler', !(await speicherFehler()))

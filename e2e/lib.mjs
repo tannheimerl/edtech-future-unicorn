@@ -163,11 +163,16 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const lkZeile = (name) =>
   p().locator('.group.relative').filter({ has: p().locator('span.break-words', { hasText: new RegExp(`^${esc(name)}$`) }) })
 
-// Auswahl-Button einer Lernkontrolle im Berichte-Tab (Schritt 1).
-export const berichtLK = (name) => p().getByRole('button', { name: new RegExp(`^${esc(name)}\\s*\\d`) })
 
 export const openLK = async (name) => {
   await tab('Lernkontrollen')
+  // Steht noch ein Grid offen (z. B. nach lkAbschliessen), führt der Tab nicht
+  // zurück zur Liste — dann über den Brotkrumen „‹ Beurteilungen“.
+  const zurListe = p().locator('nav').getByRole('button', { name: /Beurteilungen/ })
+  if (await zurListe.count()) {
+    await zurListe.first().click()
+    await sleep(300)
+  }
   await p().getByRole('button', { name: 'Neue Lernkontrolle' }).waitFor()
   await sleep(300)
   if (!(await lkZeile(name).count()) && (await p().getByRole('button', { name: /Abgeschlossen/ }).count())) {
@@ -177,6 +182,42 @@ export const openLK = async (name) => {
   await p().getByText('Klasse (Ø)').waitFor()
   await sleep(300)
 }
+
+// Die Statistik zählt nur abgeschlossene Lernkontrollen: für Statistik-Checks
+// kurz abschliessen und danach wieder öffnen (sonst wäre das Grid gesperrt).
+export const lkAbschliessen = async (name) => {
+  await openLK(name)
+  await p().getByRole('button', { name: 'Lernkontrolle abschliessen' }).first().click()
+  await dialog().getByRole('button', { name: 'Abschliessen' }).click()
+  await p().getByRole('button', { name: 'Abschluss aufheben' }).first().waitFor()
+  await sleep(800)
+}
+
+export const lkAufheben = async (name) => {
+  await openLK(name)
+  await p().getByRole('button', { name: 'Abschluss aufheben' }).first().click()
+  await sleep(300)
+  if (await dialog().count()) await dialog().getByRole('button').last().click()
+  await p().getByRole('button', { name: 'Lernkontrolle abschliessen' }).first().waitFor()
+  await sleep(800)
+}
+
+// Berichte-Tab: Lernkontrolle im Dropdown „Lernkontrolle“ wählen (2. Feld nach „Fach“).
+export const berichtWaehlen = async (name) => {
+  await p().locator('[data-slot="popover-trigger"]').nth(1).click()
+  await popover().getByRole('button', { name: new RegExp(`^${esc(name)}\\s*\\d`) }).first().click()
+  await sleep(400)
+}
+
+// „n Berichte“ im Download-Kasten des Berichte-Tabs.
+export const berichteAnzahl = async () => {
+  const m = (await p().locator('body').innerText()).match(/(\d+) Berichte?\b/)
+  return m ? Number(m[1]) : null
+}
+
+// Zeile einer Schüler*in in der Berichte-Liste (enthält „kommentiert“/„ohne Kommentar“).
+export const berichtZeile = (fullName) =>
+  p().locator('div').filter({ has: p().getByRole('button', { name: `Vorschau ${fullName}`, exact: true }) }).last()
 
 // Dropdown-Feld (ModalRow) im offenen Modal wählen.
 export const pickRow = async (label, option) => {

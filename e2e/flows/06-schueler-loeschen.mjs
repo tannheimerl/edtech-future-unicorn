@@ -4,7 +4,7 @@ import {
   app, restart, q, check, shot, dialog, popover, sleep, tab,
   openKlasse, openLK, gridZeile, chips, setStatus, schuelerZeile, addSchueler, confirmDelete,
   createKlassenLK, statistikZaehler, listenStand, offeneBeurteilungen, speicherFehler, orphanReport, STATUS,
-  berichtLK,
+  lkAbschliessen, lkAufheben, berichtWaehlen, berichteAnzahl,
 } from '../lib.mjs'
 import { KLASSE_NEU, FACH, VORLAGE } from './data.mjs'
 
@@ -17,16 +17,18 @@ const stand = async () => {
   await tab('Lernkontrollen')
   await p.getByText(/bewertet/).first().waitFor()
   const out = { lk1: await listenStand(VORLAGE), lk2: await listenStand(ZWEITE_LK), offen: await offeneBeurteilungen() }
+  // Die Statistik zählt nur abgeschlossene Lernkontrollen → kurz abschliessen.
+  await lkAbschliessen(VORLAGE)
+  await lkAbschliessen(ZWEITE_LK)
   await tab('Statistik')
   await sleep(800)
   out.statistik = await statistikZaehler()
+  await lkAufheben(VORLAGE)
+  await lkAufheben(ZWEITE_LK)
   await tab('Berichte')
   await sleep(400)
-  await berichtLK(VORLAGE).click()
-  await sleep(400)
-  out.berichte = (await p.getByRole('button', { name: /herunterladen/ }).last().textContent()).match(/(\d+) Berichte/)?.[1]
-  await p.getByRole('button', { name: /Schüler\/innen/ }).first().click() // Schritt „Schüler/innen“ aufklappen
-  await sleep(300)
+  await berichtWaehlen(VORLAGE)
+  out.berichte = await berichteAnzahl()
   out.lenaInBerichte = await p.getByText(LENA).count()
   return out
 }
