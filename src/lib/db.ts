@@ -1,12 +1,55 @@
 import Database from '@tauri-apps/plugin-sql'
 import { invoke } from '@tauri-apps/api/core'
 import { MIGRATION_STATEMENTS, SCHEMA_STATEMENTS } from '@/lib/schema'
+import { todayISO } from '@/lib/dates'
+import { toast } from '@/lib/toast'
 
 let dbPromise: Promise<Database> | null = null
+
+type MigrationOutcome =
+  | { kind: 'notNeeded' }
+  | { kind: 'alreadyDone' }
+  | { kind: 'migrated'; backup: string }
+  | { kind: 'failed'; reason: string; backup: string | null }
+
+// Ob fact_lernziel_status den Status «nicht bearbeitet» annimmt. Wird bei
+// jedem Öffnen aus dem tatsächlichen Schema gelesen, nicht aus dem Ergebnis
+// der Umstellung — so kann die UI den Wert nie anbieten, wenn die Datenbank
+// ihn ablehnen würde.
+let notAttemptedSupported = false
+export const isNotAttemptedSupported = (): boolean => notAttemptedSupported
+
+// Tabellen-Umbau für den vierten Status (src-tauri/src/db_migrate.rs): läuft
+// auf einer eigenen Verbindung in einer Transaktion, legt vorher ein Backup
+// neben der Datenbank an und lässt sie bei jedem Fehler unverändert. Ein
+// Fehlschlag sperrt niemanden aus — die App öffnet normal, nur ohne den
+// neuen Status, und versucht es beim nächsten Start erneut.
+const runStatusMigration = async (): Promise<void> => {
+  const now = new Date()
+  const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, '0')).join('')
+  try {
+    const outcome = await invoke<MigrationOutcome>('migrate_db', { stamp: `${todayISO()}-${time}` })
+    if (outcome.kind === 'failed') console.error('Status-Umstellung fehlgeschlagen:', outcome.reason)
+  } catch (err) {
+    console.error('Status-Umstellung nicht ausführbar:', err)
+  }
+}
+
+const readNotAttemptedSupport = async (db: Database): Promise<boolean> => {
+  try {
+    const rows = await db.select<{ sql: string }[]>(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'fact_lernziel_status'"
+    )
+    return rows[0]?.sql.includes("'not_attempted'") ?? false
+  } catch {
+    return false
+  }
+}
 
 const openDb = async (): Promise<Database> => {
   const path = await invoke<string | null>('get_db_path')
   if (!path) throw new Error('Kein Datenbankpfad konfiguriert.')
+  await runStatusMigration()
   const db = await Database.load(`sqlite:${path}`)
   for (const statement of SCHEMA_STATEMENTS) await db.execute(statement)
   // Column-level migrations are best-effort by design: SQLite can't express
@@ -18,6 +61,10 @@ const openDb = async (): Promise<Database> => {
     } catch {
       // Already applied (or never applicable) — nothing to do.
     }
+  }
+  notAttemptedSupported = await readNotAttemptedSupport(db)
+  if (!notAttemptedSupported) {
+    toast.error('Die Datenbank konnte nicht für «nicht bearbeitet» umgestellt werden. Deine Daten sind unverändert; beim nächsten Start wird es erneut versucht.')
   }
   return db
 }

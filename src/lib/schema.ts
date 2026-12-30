@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS fact_lernziel_status (
   schueler_id TEXT NOT NULL REFERENCES dim_schueler(id) ON DELETE CASCADE,
   lernziel_id TEXT NOT NULL REFERENCES dim_lernziele(id) ON DELETE CASCADE,
   status      TEXT NOT NULL DEFAULT 'not_reached'
-              CHECK (status IN ('not_reached', 'partially_reached', 'reached')),
+              CHECK (status IN ('not_reached', 'partially_reached', 'reached', 'not_attempted')),
   updated_at  TEXT DEFAULT (datetime('now')),
   PRIMARY KEY (schueler_id, lernziel_id)
 );

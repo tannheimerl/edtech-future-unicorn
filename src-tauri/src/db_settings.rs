@@ -99,6 +99,14 @@ pub fn set_db_path(app: AppHandle, path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn import_db(app: AppHandle, source: String) -> Result<(), String> {
   let current = require_db_path(&app)?;
+  // A leftover WAL/SHM from the old database would be replayed onto the
+  // copied file on next open and corrupt it — drop them first.
+  for suffix in ["-wal", "-shm"] {
+    let side = PathBuf::from(format!("{current}{suffix}"));
+    if side.exists() {
+      fs::remove_file(&side).map_err(|e| e.to_string())?;
+    }
+  }
   fs::copy(&source, &current).map_err(|e| e.to_string())?;
   Ok(())
 }
