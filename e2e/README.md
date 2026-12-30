@@ -33,6 +33,8 @@ npm run test:e2e -- --skip=08 # ohne Mengentest (spart ~3 min)
 | 07 | Lernkontrolle, Vorlage, Fach löschen → überall weg, Rest unberührt |
 | 08 | Mengentest: 30 Schüler*innen, alle Lernziele bewertet (180), Ladezeit |
 | 09 | Klasse löschen → Klasse samt Zubehör weg, andere Klasse + Vorlagen unberührt, Waisen-Check |
+| 10 | Status «nicht bearbeitet» (nur A-Lernziele, Reihenfolge, Statistik) |
+| 11 | DB-Datei fehlt → Meldung mit Pfad, keine leere Ersatz-DB, nach „Erneut laden“ alles wieder da |
 
 Bekannte Bugs sind normale Checks und bleiben rot, bis sie behoben sind (siehe Ausgabe/`report.json`).
 

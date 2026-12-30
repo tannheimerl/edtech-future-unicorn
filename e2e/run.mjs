@@ -23,6 +23,7 @@ const FLOWS = [
   ['08', 'Mengentest 30 Schüler*innen / 180 Bewertungen', './flows/08-menge.mjs'],
   ['09', 'Klasse löschen', './flows/09-klasse-loeschen.mjs'],
   ['10', 'Status «nicht bearbeitet»', './flows/10-nicht-bearbeitet.mjs'],
+  ['11', 'Datenbank-Datei fehlt', './flows/11-db-datei-fehlt.mjs'],
 ]
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}`))

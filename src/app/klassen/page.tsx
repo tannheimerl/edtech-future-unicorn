@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useData } from "@/contexts/DataContext";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { DbLoadError } from "@/components/shared/DbLoadError";
 import { KlasseFormModal } from "@/components/klassen/KlasseFormModal";
 
 // ── Page ──────────────────────────────────────────────────────────────────
@@ -17,6 +18,7 @@ const KlassenPage = () => {
     getStudentsForClass,
     createClass,
     loadError,
+    missingDbPath,
     reloadData,
   } = useData();
   const myClasses = classes
@@ -41,22 +43,11 @@ const KlassenPage = () => {
       {myClasses.length === 0 && (
         <div>
           {loadError ? (
-            <EmptyState
+            <DbLoadError
               size="lg"
-              icon={
-                <Icon
-                  name="cloud_off"
-                  size={24}
-                  className="text-accent-foreground"
-                />
-              }
-              title="Daten konnten nicht geladen werden"
-              description="Die lokale Datenbank konnte nicht geöffnet werden. Prüfe den Speicherort unter Einstellungen › Datenbank."
-              action={
-                <Button variant="secondary" onClick={() => reloadData()}>
-                  Erneut laden
-                </Button>
-              }
+              missingPath={missingDbPath}
+              onRetry={() => reloadData()}
+              ortHinweis="unter Einstellungen › Datenbank"
             />
           ) : (
             <EmptyState

@@ -3,8 +3,8 @@
 import { Icon } from "@/components/ui/Icon";
 import { useData } from "@/contexts/DataContext";
 import { FACH_COLORS, getFachColor, cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { DbLoadError } from "@/components/shared/DbLoadError";
 import { DatenbankSettings } from "@/components/einstellungen/DatenbankSettings";
 import { BerichtIconSettings } from "@/components/einstellungen/BerichtIconSettings";
 import { IconLink } from "@/components/ui/icon-link";
@@ -21,7 +21,7 @@ const COLOR_LABELS = [
 ];
 
 const EinstellungenPage = () => {
-  const { faecher, updateFachColor, loadError, reloadData } = useData();
+  const { faecher, updateFachColor, loadError, missingDbPath, reloadData } = useData();
   const allFachIds = faecher.map((f) => f.id);
 
   return (
@@ -34,21 +34,10 @@ const EinstellungenPage = () => {
 
       {faecher.length === 0 ? (
         loadError ? (
-          <EmptyState
-            icon={
-              <Icon
-                name="cloud_off"
-                size={24}
-                className="text-accent-foreground"
-              />
-            }
-            title="Daten konnten nicht geladen werden"
-            description="Die lokale Datenbank konnte nicht geöffnet werden. Prüfe den Speicherort oben."
-            action={
-              <Button variant="secondary" onClick={() => reloadData()}>
-                Erneut laden
-              </Button>
-            }
+          <DbLoadError
+            missingPath={missingDbPath}
+            onRetry={() => reloadData()}
+            ortHinweis="oben unter „Datenbank“"
           />
         ) : (
           <EmptyState

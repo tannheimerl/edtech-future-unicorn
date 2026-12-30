@@ -20,6 +20,8 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
       db_settings::get_db_path,
       db_settings::set_db_path,
+      db_settings::db_file_exists,
+      db_settings::validate_db,
       db_settings::import_db,
       db_settings::export_db,
       db_migrate::migrate_db,

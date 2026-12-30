@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/lib/toast'
-import { createNewDb, loadExistingDb } from '@/lib/db-settings'
+import { createNewDb, loadExistingDb, dbErrorMessage } from '@/lib/db-settings'
 
 type FirstRunDbSetupProps = {
   /** Called once the user has picked a database location. */
@@ -27,8 +27,8 @@ export const FirstRunDbSetup = ({ onConfigured }: FirstRunDbSetupProps) => {
     try {
       const result = await action()
       if (result) onConfigured()
-    } catch {
-      toast.error('Datenbank konnte nicht eingerichtet werden.')
+    } catch (err) {
+      toast.error(dbErrorMessage(err, 'Datenbank konnte nicht eingerichtet werden.'))
     } finally {
       setBusy(false)
     }

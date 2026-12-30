@@ -100,21 +100,46 @@ async fn table_sql(conn: &mut SqliteConnection) -> Result<Option<String>, String
     .map_err(|e| format!("Schema lesen fehlgeschlagen: {e}"))
 }
 
-/// Backup schreiben und prüfen. Bei Fehler wird eine halbe Datei entfernt.
-async fn make_backup(conn: &mut SqliteConnection, dest: &Path, rows: i64) -> Result<(), String> {
+/// Eigene Verbindung ausserhalb des Plugin-Pools (auch für Import/Prüfung in
+/// `db_settings.rs`). Legt nie eine Datei an.
+pub(crate) async fn open_db_file(path: &Path, read_only: bool) -> Result<SqliteConnection, String> {
+  open(path, read_only).await
+}
+
+/// Konsistente Kopie der Datenbank per `VACUUM INTO` (inkl. Inhalt einer
+/// `-wal`), danach geprüft (`integrity_check`). Eine bestehende Zieldatei wird
+/// nie überschrieben; bei Fehler wird eine halbe Kopie entfernt.
+pub(crate) async fn vacuum_into(conn: &mut SqliteConnection, dest: &Path) -> Result<(), String> {
   if dest.exists() {
-    return Err(format!("Backup-Datei existiert bereits: {}", dest.display()));
+    return Err(format!("Zieldatei existiert bereits: {}", dest.display()));
   }
   let quoted = dest.to_string_lossy().replace('\'', "''");
   let result = async {
     sqlx::query(&format!("VACUUM INTO '{quoted}'"))
       .execute(&mut *conn)
       .await
-      .map_err(|e| format!("Backup fehlgeschlagen: {e}"))?;
+      .map_err(|e| format!("Kopie fehlgeschlagen: {e}"))?;
     let mut b = open(dest, true).await?;
-    let ok = integrity_ok(&mut b).await? && count(&mut b, "fact_lernziel_status").await? == rows;
+    let ok = integrity_ok(&mut b).await;
     b.close().await.ok();
-    if ok { Ok(()) } else { Err("Backup ist unvollständig".to_string()) }
+    if ok? { Ok(()) } else { Err("Kopie ist unvollständig".to_string()) }
+  }
+  .await;
+  if result.is_err() {
+    let _ = std::fs::remove_file(dest);
+  }
+  result
+}
+
+/// Backup schreiben und prüfen (zusätzlich Zeilenzahl der umzubauenden
+/// Tabelle). Bei Fehler wird eine halbe Datei entfernt.
+async fn make_backup(conn: &mut SqliteConnection, dest: &Path, rows: i64) -> Result<(), String> {
+  vacuum_into(conn, dest).await.map_err(|e| format!("Backup fehlgeschlagen: {e}"))?;
+  let result = async {
+    let mut b = open(dest, true).await?;
+    let n = count(&mut b, "fact_lernziel_status").await;
+    b.close().await.ok();
+    if n? == rows { Ok(()) } else { Err("Backup ist unvollständig".to_string()) }
   }
   .await;
   if result.is_err() {

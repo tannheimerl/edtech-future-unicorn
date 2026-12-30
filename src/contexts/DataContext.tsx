@@ -23,6 +23,7 @@ import { fetchAllData } from '@/actions/db-read'
 import { waitForPendingWrites } from '@/lib/drizzle/client'
 import { runVorlagenUmstellung } from '@/actions/vorlagen-umstellung'
 import { kopienDerPruefung } from '@/lib/vorlagen'
+import { findDbFileMissing } from '@/lib/db'
 import { toast } from '@/lib/toast'
 import { useKlassenActions } from '@/hooks/data/useKlassenActions'
 import { useSchuelerActions } from '@/hooks/data/useSchuelerActions'
@@ -37,6 +38,8 @@ type DataContextValue = {
   // Loading state
   isLoading: boolean
   loadError: boolean
+  /** Pfad der konfigurierten, aber nicht gefundenen DB-Datei (sonst null). */
+  missingDbPath: string | null
   reloadData: () => Promise<void>
 
   // State
@@ -66,6 +69,7 @@ const DataContext = createContext<DataContextValue | null>(null)
 export const DataProvider = ({ children }: { children: React.ReactNode }) => {
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
+  const [missingDbPath, setMissingDbPath] = useState<string | null>(null)
   const [classes, setClasses] = useState<Klasse[]>([])
   const [students, setStudents] = useState<Schueler[]>([])
   const [faecher, setFaecher] = useState<Fach[]>([])
@@ -104,10 +108,12 @@ export const DataProvider = ({ children }: { children: React.ReactNode }) => {
         setPruefungErgebnisse(data.pruefungErgebnisse)
         setBerichtIcons(data.berichtIcons)
         setLoadError(false)
+        setMissingDbPath(null)
       })
       .catch((err) => {
         console.error('fetchAllData failed:', err)
         setLoadError(true)
+        setMissingDbPath(findDbFileMissing(err)?.path ?? null)
       })
   }, [])
 
@@ -137,6 +143,7 @@ export const DataProvider = ({ children }: { children: React.ReactNode }) => {
       value={{
         isLoading,
         loadError,
+        missingDbPath,
         reloadData,
         classes,
         students,

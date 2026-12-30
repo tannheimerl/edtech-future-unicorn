@@ -10,6 +10,16 @@ export const todayISO = (): string => {
 }
 
 /**
+ * Zeitstempel `YYYY-MM-DD-HHMMSS` in lokaler Zeit für Dateinamen von
+ * Sicherungen (nur Ziffern und Bindestriche, so prüft ihn auch die Rust-Seite).
+ */
+export const nowStamp = (): string => {
+  const d = new Date()
+  const time = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join('')
+  return `${todayISO()}-${time}`
+}
+
+/**
  * Formatiert ein `YYYY-MM-DD`-Datum lokalisiert (de-CH).
  * Hängt `T00:00:00` an, damit der String als lokale Zeit geparst wird —
  * `new Date('2026-03-12')` wäre UTC-Mitternacht und könnte je nach

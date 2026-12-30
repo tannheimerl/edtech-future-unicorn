@@ -10,6 +10,7 @@ import { CreateLernkontrolleModal } from "@/components/shared/CreateLernkontroll
 import { FilterDropdown } from "@/components/shared/FilterDropdown";
 import { InputModal } from "@/components/shared/InputModal";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { DbLoadError } from "@/components/shared/DbLoadError";
 import { Highlight } from "@/components/shared/Highlight";
 import { LernkontrolleAddPickerModal } from "@/components/shared/LernkontrolleAddPickerModal";
 import { SearchBar } from "@/components/shared/SearchBar";
@@ -64,6 +65,7 @@ const LernzielePage = () => {
     deleteLernkontrolle,
     deleteFach,
     loadError,
+    missingDbPath,
     reloadData,
   } = useData();
   // Nur Vorlagen — die Kopien in den Klassen gehören zu ihrer Lernkontrolle.
@@ -195,22 +197,11 @@ const LernzielePage = () => {
       {/* Empty / load-error state */}
       {faecher.length === 0 &&
         (loadError ? (
-          <EmptyState
+          <DbLoadError
             size="lg"
-            icon={
-              <Icon
-                name="cloud_off"
-                size={24}
-                className="text-accent-foreground"
-              />
-            }
-            title="Daten konnten nicht geladen werden"
-            description="Die lokale Datenbank konnte nicht geöffnet werden. Prüfe den Speicherort unter Einstellungen › Datenbank."
-            action={
-              <Button variant="secondary" onClick={() => reloadData()}>
-                Erneut laden
-              </Button>
-            }
+            missingPath={missingDbPath}
+            onRetry={() => reloadData()}
+            ortHinweis="unter Einstellungen › Datenbank"
           />
         ) : (
           <EmptyState
