@@ -109,7 +109,7 @@ export const StatistikDashboardKlasse = ({
           const zaehlerZeile = (c: StatCounts) => (
             <span className="block space-y-0.5">
               <ProgressBar segments={statusSegmente(c)} />
-              <span className="block">{statusZaehler(c, "nicht")}</span>
+              <span className="block">{statusZaehler(c)}</span>
             </span>
           );
           if (k.key === "bearbeitet") return null; // steckt in der Doppelkachel
