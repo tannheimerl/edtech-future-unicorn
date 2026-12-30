@@ -5,11 +5,10 @@ import { Icon } from "@/components/ui/Icon"
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { IconButton } from '@/components/ui/icon-button'
 import { Textarea } from '@/components/ui/textarea'
-import { generatePdfBlob } from '@/lib/berichtUtils'
+import { buildSchuelerBerichtProps, generatePdfBlob } from '@/lib/berichtUtils'
 import { useData } from '@/contexts/DataContext'
-import type { SchuelerBerichtPDFProps } from '@/components/berichte/SchuelerBerichtPDF'
-import type { Fach, Klasse, Lernziel, Schueler, Lernkontrolle, Pruefung } from '@/types/domain'
-import { pruefungBerichtStatus } from '@/lib/versuche'
+import { fullName } from '@/lib/utils'
+import type { Fach, Klasse, Lernziel, Schueler, Pruefung } from '@/types/domain'
 
 type Props = {
   open: boolean
@@ -17,8 +16,7 @@ type Props = {
   student: Schueler
   klasse: Klasse
   fach: Fach
-  thema: Lernkontrolle
-  pruefung: Pick<Pruefung, 'id' | 'schuelerIds'>
+  pruefung: Pick<Pruefung, 'id' | 'name' | 'datum' | 'schuelerIds'>
   activeLz: Lernziel[]
   kommentar: string
   onKommentarChange: (value: string) => void
@@ -35,7 +33,6 @@ export const BerichtPreviewModal = ({
   student,
   klasse,
   fach,
-  thema,
   pruefung,
   activeLz,
   kommentar,
@@ -49,9 +46,12 @@ export const BerichtPreviewModal = ({
   const { berichtIcons } = useData()
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [fehler, setFehler] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const currentUrlRef = useRef<string | null>(null)
-  const prevOpenRef = useRef(false)
+  // Für wen zuletzt gerendert wurde (null = Vorschau zu): neues Kind → sofort,
+  // nur Kommentar geändert → entprellt.
+  const gerendertFuerRef = useRef<string | null>(null)
 
   // Cleanup blob URL on unmount
   useEffect(() => {
@@ -62,7 +62,7 @@ export const BerichtPreviewModal = ({
 
   useEffect(() => {
     if (!open) {
-      prevOpenRef.current = false
+      gerendertFuerRef.current = null
       if (currentUrlRef.current) {
         URL.revokeObjectURL(currentUrlRef.current)
         currentUrlRef.current = null
@@ -71,51 +71,48 @@ export const BerichtPreviewModal = ({
       return
     }
 
-    const justOpened = !prevOpenRef.current
-    prevOpenRef.current = true
+    // Beim Öffnen und beim Blättern zu einem anderen Kind sofort rendern —
+    // sonst bliebe kurz (oder ganz) das PDF des vorherigen Kindes stehen.
+    const sofort = gerendertFuerRef.current !== student.id
+    gerendertFuerRef.current = student.id
+    let veraltet = false
 
     if (debounceRef.current) clearTimeout(debounceRef.current)
 
     const run = async () => {
       setIsLoading(true)
+      setFehler(false)
       try {
-        const props: SchuelerBerichtPDFProps = {
-          studentName: `${student.vorname} ${student.nachname}`,
-          klassenName: klasse.name,
-          fachName: fach.name,
-          themaName: thema.name,
-          date: new Date().toLocaleDateString('de-CH', { day: 'numeric', month: 'long', year: 'numeric' }),
-          lernziele: activeLz.map(lz => ({
-            label: lz.label,
-            kategorie: lz.kategorie,
-            status: pruefungBerichtStatus(student, pruefung, lz.id),
-          })),
-          kommentar: kommentar || undefined,
-        }
+        // Derselbe Inhalt wie beim Download (inkl. Datum der Prüfung).
+        const props = buildSchuelerBerichtProps({ student, klasse, fach, pruefung, lernziele: activeLz, kommentar })
         const blob = await generatePdfBlob(props, berichtIcons)
+        if (veraltet) return // inzwischen anderes Kind / neuer Kommentar
         const url = URL.createObjectURL(blob)
         if (currentUrlRef.current) URL.revokeObjectURL(currentUrlRef.current)
         currentUrlRef.current = url
         setPreviewUrl(url)
+      } catch (err) {
+        console.error('Bericht-Vorschau fehlgeschlagen:', err)
+        if (!veraltet) setFehler(true)
       } finally {
-        setIsLoading(false)
+        if (!veraltet) setIsLoading(false)
       }
     }
 
-    if (justOpened) {
+    if (sofort) {
       run()
     } else {
       debounceRef.current = setTimeout(run, 600)
     }
 
     return () => {
+      veraltet = true
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  // Intentionally limited deps: we only regenerate when the modal opens or the
-  // comment changes. Props like student/thema/lernziele are stable for the
-  // modal's lifetime because the parent re-mounts on selection change.
+  // Neu gerendert wird beim Öffnen, beim Wechsel des Kindes und bei
+  // Kommentar-Änderungen; die übrigen Props hängen an diesen.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, kommentar])
+  }, [open, kommentar, student.id])
 
   const hasInspiration = !!themaKommentar || (inspirationNotes && inspirationNotes.length > 0)
 
@@ -140,7 +137,13 @@ export const BerichtPreviewModal = ({
                 style={{ border: 'none' }}
               />
             )}
-            {!previewUrl && !isLoading && (
+            {fehler && !isLoading ? (
+              <div className="absolute inset-0 flex items-center justify-center bg-background/80 px-6 text-center">
+                <p className="text-sm text-muted-foreground">
+                  Die Vorschau konnte nicht erstellt werden. Prüfe die Bericht-Icons unter Einstellungen oder versuche es erneut.
+                </p>
+              </div>
+            ) : !previewUrl && !isLoading && (
               <div className="absolute inset-0 flex items-center justify-center">
                 <p className="text-sm text-muted-foreground">Vorschau wird geladen…</p>
               </div>
@@ -163,10 +166,10 @@ export const BerichtPreviewModal = ({
                 )}
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground truncate">
-                    {student.vorname} {student.nachname}
+                    {fullName(student)}
                   </p>
                   <p className="text-xs text-muted-foreground truncate">
-                    {thema.name}{position ? ` · ${position.current} / ${position.total}` : ''}
+                    {pruefung.name}{position ? ` · ${position.current} / ${position.total}` : ''}
                   </p>
                 </div>
                 {position && (
@@ -183,6 +186,7 @@ export const BerichtPreviewModal = ({
               <IconButton
                 onClick={onClose}
                 className="text-muted-foreground shrink-0"
+                aria-label="Vorschau schliessen"
               >
                 <Icon name="close" size={16} />
               </IconButton>

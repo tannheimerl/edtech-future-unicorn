@@ -4,11 +4,10 @@ import { useRef, useState } from 'react'
 import { Icon } from "@/components/ui/Icon"
 import { useData } from '@/contexts/DataContext'
 import { fullName } from '@/lib/utils'
-import { formatDateCH } from '@/lib/dates'
-import { downloadBerichte, sanitizeFilename } from '@/lib/berichtUtils'
-import type { SchuelerBerichtPDFProps } from '@/components/berichte/SchuelerBerichtPDF'
+import { buildSchuelerBerichtProps, downloadBerichte, sanitizeFilename } from '@/lib/berichtUtils'
+import { toast } from '@/lib/toast'
 import { BerichtPreviewModal } from '@/components/berichte/BerichtPreviewModal'
-import { offeneLernziele, pruefungBerichtStatus } from '@/lib/versuche'
+import { offeneLernziele } from '@/lib/versuche'
 import { buildUpsertBase, ergebnisFor, pruefungLernziele } from '@/lib/pruefungen'
 import { LernkontrollePicker } from '@/components/berichte/LernkontrollePicker'
 import { LernzielePicker } from '@/components/berichte/LernzielePicker'
@@ -39,7 +38,7 @@ export const BerichtFlow = ({
   } = useData()
 
   const klasse = getClass(klassId)!
-  const students = getStudentsForClass(klassId)
+  const klassenSchueler = getStudentsForClass(klassId)
   const pruefungen = getPruefungenForKlasse(klassId).sort((a, b) => b.datum.localeCompare(a.datum))
 
   // Fallback auf die neueste Prüfung erst zur Renderzeit ableiten — die Daten
@@ -67,6 +66,9 @@ export const BerichtFlow = ({
   const [previewStudentId, setPreviewStudentId] = useState<string | null>(null)
 
   const pruefung = selectedPruefungId ? pruefungen.find(p => p.id === selectedPruefungId) : null
+  // Berichte nur für Teilnehmende — wer nicht mitgeschrieben hat (z. B. RILZ-Kinder
+  // mit eigener RILZ-Lernkontrolle), bekäme einen leeren Bericht.
+  const students = pruefung ? klassenSchueler.filter(s => pruefung.schuelerIds.includes(s.id)) : []
   const fach = pruefung ? faecher.find(f => f.id === pruefung.fachId) : null
   const alleLz = pruefung ? pruefungLernziele(pruefung, allLernziele) : []
   const activeLz = alleLz.filter(lz => !excludedLzIds.has(lz.id))
@@ -155,29 +157,22 @@ export const BerichtFlow = ({
     if (!canDownload || !pruefung || !fach) return
     setIsGenerating(true)
     try {
-      const dateStr = formatDateCH(pruefung.datum, { day: 'numeric', month: 'long', year: 'numeric' })
       const baseFilename = `${sanitizeFilename(klasse.name)}_${sanitizeFilename(pruefung.name)}`
-      await downloadBerichte(
-        targetStudents.map((student) => {
-          const props: SchuelerBerichtPDFProps = {
-            studentName: fullName(student),
-            klassenName: klasse.name,
-            fachName: fach.name,
-            themaName: pruefung.name,
-            date: dateStr,
-            lernziele: activeLz.map(lz => ({
-              label: lz.label,
-              kategorie: lz.kategorie,
-              status: pruefungBerichtStatus(student, pruefung, lz.id),
-            })),
-            kommentar: kommentarFor(student.id) || undefined,
-          }
-          return { filename: `Bericht_${sanitizeFilename(fullName(student))}_${sanitizeFilename(pruefung.name)}.pdf`, props }
-        }),
+      const gespeichert = await downloadBerichte(
+        targetStudents.map((student) => ({
+          filename: `Bericht_${sanitizeFilename(fullName(student))}_${sanitizeFilename(pruefung.name)}.pdf`,
+          props: buildSchuelerBerichtProps({
+            student, klasse, fach, pruefung, lernziele: activeLz, kommentar: kommentarFor(student.id),
+          }),
+        })),
         `Berichte_${baseFilename}.zip`,
         `Gesamt_${baseFilename}.pdf`,
         berichtIcons
       )
+      if (gespeichert) toast.success(targetStudents.length === 1 ? 'Bericht gespeichert.' : 'Berichte gespeichert.')
+    } catch (err) {
+      console.error('Berichte erstellen fehlgeschlagen:', err)
+      toast.error('Die Berichte konnten nicht erstellt oder gespeichert werden.')
     } finally {
       setIsGenerating(false)
     }
@@ -298,7 +293,6 @@ export const BerichtFlow = ({
           student={previewStudent}
           klasse={klasse}
           fach={fach}
-          thema={{ id: pruefung.id, name: pruefung.name, fachId: fach.id } as never}
           pruefung={pruefung}
           activeLz={activeLz}
           kommentar={kommentarFor(previewStudent.id)}

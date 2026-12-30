@@ -31,8 +31,11 @@ export const ElterngespraechPreviewModal = ({
 }) => {
   // Gerendertes PDF samt Schlüssel; „lädt“ wird zur Renderzeit abgeleitet.
   const [preview, setPreview] = useState<{ key: string; url: string } | null>(null)
+  // Schlüssel des Dokuments, dessen Erstellung fehlgeschlagen ist (statt Endlos-Spinner).
+  const [fehlerKey, setFehlerKey] = useState<string | null>(null)
   const urlRef = useRef<string | null>(null)
-  const isLoading = !!pdfProps && preview?.key !== vorschauKey
+  const fehler = fehlerKey === vorschauKey
+  const isLoading = !!pdfProps && preview?.key !== vorschauKey && !fehler
 
   useEffect(() => {
     if (!pdfProps) return
@@ -43,6 +46,9 @@ export const ElterngespraechPreviewModal = ({
       if (urlRef.current) URL.revokeObjectURL(urlRef.current)
       urlRef.current = url
       setPreview({ key: vorschauKey, url })
+    }).catch(err => {
+      console.error('Elterngespräch-Vorschau fehlgeschlagen:', err)
+      if (!cancelled) setFehlerKey(vorschauKey)
     })
     return () => {
       cancelled = true
@@ -107,7 +113,15 @@ export const ElterngespraechPreviewModal = ({
                   <Icon name="progress_activity" size={24} className="animate-spin text-muted-foreground" />
                 </div>
               )}
-              {preview && <iframe src={preview.url} className="h-full w-full" style={{ border: 'none' }} />}
+              {fehler ? (
+                <div className="absolute inset-0 flex items-center justify-center p-6">
+                  <p className="text-sm text-muted-foreground text-center">
+                    Das Dokument konnte nicht erstellt werden. Bitte versuche es erneut.
+                  </p>
+                </div>
+              ) : (
+                preview && <iframe src={preview.url} className="h-full w-full" style={{ border: 'none' }} />
+              )}
             </>
           )}
         </div>

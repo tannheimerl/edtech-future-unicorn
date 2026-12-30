@@ -118,7 +118,12 @@ export const BerichtIconSettings = () => {
     setIsGeneratingTemplate(true);
     try {
       const blob = await generateBerichtWordTemplateBlob(berichtIcons);
-      triggerDownload(blob, "Bericht_Vorlage.docx");
+      // Auf den Speichern-Dialog warten: sonst endet der Ladezustand zu früh und
+      // ein Fehler beim Schreiben bliebe unbemerkt. Abbrechen bleibt still.
+      if (await triggerDownload(blob, "Bericht_Vorlage.docx")) toast.success("Word-Vorlage gespeichert.");
+    } catch (err) {
+      console.error("Word-Vorlage fehlgeschlagen:", err);
+      toast.error("Die Word-Vorlage konnte nicht erstellt oder gespeichert werden.");
     } finally {
       setIsGeneratingTemplate(false);
     }
