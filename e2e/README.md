@@ -56,8 +56,10 @@ node e2e/upgrade-check.mjs --source="C:\…\kopie.db" # echte DB – nur eine KO
 - Ergebnis: PASS/FAIL pro Prüfung; Details in `e2e/.out/upgrade/` (`vorher.json`, `nachher.json`,
   `abweichungen.json`). Echte Datenbanken enthalten Schülernamen — `e2e/.out` ist ignoriert, die
   Quelle selbst gehört nie ins Repo.
-- Downgrade-Probe: alte Version in einem `git worktree` bauen und mit
-  `LEZIO_E2E_EXE=<worktree>\src-tauri\target\debug\app.exe` gegen die umgestellte Kopie starten.
+- Downgrade-Probe (Notfall „zurück auf die alte Version“): nach einem Upgrade-Check
+  `node e2e/downgrade-check.mjs --exe="<pfad>\app.exe"` – öffnet die umgestellte Kopie mit der
+  alten Version (z. B. der installierten 0.2.9; sie wird nur kopiert) und prüft Laden, Klassen,
+  `integrity_check`. Screenshots in `e2e/.out/downgrade/`.
 
 ## Neue Checks schreiben
 
