@@ -122,7 +122,7 @@ export const DataProvider = ({ children }: { children: React.ReactNode }) => {
   const faecherLernkontrollenLernzielActions = useFaecherLernkontrollenLernzielActions(
     faecher, setFaecher, lernkontrollen, setLernkontrollen, lernziele, setLernziele, reloadData
   )
-  const pruefungenActions = usePruefungenActions(pruefungen, setPruefungen, pruefungErgebnisse, setPruefungErgebnisse, setStudents)
+  const pruefungenActions = usePruefungenActions(pruefungen, setPruefungen, pruefungErgebnisse, setPruefungErgebnisse)
   const { deleteLernkontrolle } = faecherLernkontrollenLernzielActions
   const { deletePruefung: deletePruefungOnly } = pruefungenActions
   // Die Vorlagen-Kopie gehört genau dieser Prüfung — sie verschwindet mit ihr.

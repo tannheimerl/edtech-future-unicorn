@@ -1,10 +1,9 @@
 import { useCallback } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
-import type { Pruefung, PruefungErgebnis, Schueler } from '@/types/domain'
+import type { Pruefung, PruefungErgebnis } from '@/types/domain'
 import {
   dbSavePruefung, dbDeletePruefung,
   dbSavePruefungErgebnis, dbDeletePruefungErgebnis,
-  dbSaveLernzielStatus,
 } from '@/actions/db-write'
 import { notifyDbError } from '@/lib/toast'
 
@@ -13,7 +12,6 @@ export function usePruefungenActions(
   setPruefungen: Dispatch<SetStateAction<Pruefung[]>>,
   pruefungErgebnisse: PruefungErgebnis[],
   setPruefungErgebnisse: Dispatch<SetStateAction<PruefungErgebnis[]>>,
-  setStudents: Dispatch<SetStateAction<Schueler[]>>,
 ) {
   const getPruefungenForKlasse = useCallback(
     (klassId: string) => pruefungen.filter((p) => p.klasseId === klassId),
@@ -60,6 +58,13 @@ export function usePruefungenActions(
     dbDeletePruefungErgebnis(id).catch(notifyDbError)
   }, [setPruefungErgebnisse])
 
+  // Speichert nur das Ergebnis (Kommentar usw.). Ein `status` im Ergebnis ist
+  // eine Altlast früherer Versionen (ein Gesamt-Status pro Prüfung) und wird
+  // unverändert mitgespeichert, aber nicht mehr auf die Lernziele verteilt:
+  // Lernziel-Status entstehen nur aus Versuchen (lib/versuche). Früher hat
+  // jeder Kommentar so alle Lernziele der Prüfung überschrieben — und
+  // assignLegacyVersuche machte daraus beim nächsten Start Bewertungen auf
+  // nie bewerteten Lernzielen.
   const upsertPruefungErgebnis = useCallback(
     (ergebnis: Omit<PruefungErgebnis, 'createdAt'>) => {
       const full: PruefungErgebnis = { ...ergebnis, createdAt: new Date().toISOString() }
@@ -68,27 +73,9 @@ export function usePruefungenActions(
         if (idx >= 0) { const next = [...prev]; next[idx] = full; return next }
         return [...prev, full]
       })
-      // Also update the official lernziel status for every LZ in this Prüfung if status is set
-      if (ergebnis.status) {
-        const pruefung = pruefungen.find((p) => p.id === ergebnis.pruefungId)
-        if (pruefung) {
-          setStudents((prev) =>
-            prev.map((s) => {
-              if (s.id !== ergebnis.schuelerId) return s
-              const statusPatch = Object.fromEntries(
-                pruefung.lernzielIds.map((lzId) => [lzId, ergebnis.status!])
-              )
-              return { ...s, lernzielStatus: { ...s.lernzielStatus, ...statusPatch } }
-            })
-          )
-          for (const lzId of pruefung.lernzielIds) {
-            dbSaveLernzielStatus(ergebnis.schuelerId, lzId, ergebnis.status!).catch(notifyDbError)
-          }
-        }
-      }
       dbSavePruefungErgebnis(full).catch(notifyDbError)
     },
-    [pruefungen, setPruefungErgebnisse, setStudents]
+    [setPruefungErgebnisse]
   )
 
   return {
