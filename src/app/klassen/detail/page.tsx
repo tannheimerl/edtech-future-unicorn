@@ -232,7 +232,7 @@ const KlasseDetailPage = () => {
                 <TableBody>
                   {sortedStudents.length === 0 && (
                     <TableEmpty colSpan={6}>
-                      Keine Schüler*innen gefunden für „{adminSearch}"
+                      Keine Schüler*innen gefunden für „{adminSearch}“
                     </TableEmpty>
                   )}
                   {sortedStudents.map((student) => {
