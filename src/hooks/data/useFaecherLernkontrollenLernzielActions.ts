@@ -12,6 +12,7 @@ import { notifyDbError } from '@/lib/toast'
 import { findExactFachMatch } from '@/lib/fachMatch'
 import { parseLezio } from '@/lib/lezioImport'
 import { saveBlobToDisk } from '@/lib/tauriFile'
+import { bereinigeDateiname, eindeutigeDateinamen } from '@/lib/berichtUtils'
 import { buildVorlageKopie, isVorlage } from '@/lib/vorlagen'
 
 const LEZIO_FILTERS = [{ name: 'Lezio-Vorlage', extensions: ['lezio'] }]
@@ -139,11 +140,13 @@ export function useFaecherLernkontrollenLernzielActions(
     dbDeleteLernziel(id).catch(notifyDbError)
   }, [setLernziele])
 
-  const exportLernkontrolle = useCallback(async (lernkontrolleId: string): Promise<void> => {
+  // Beide Exporte geben den Speicherort zurück (`null` = Dialog abgebrochen);
+  // Fehler werfen sie an den Aufrufer weiter, der sie meldet.
+  const exportLernkontrolle = useCallback(async (lernkontrolleId: string): Promise<string | null> => {
     const lernkontrolle = lernkontrollen.find((t) => t.id === lernkontrolleId)
-    if (!lernkontrolle) return
+    if (!lernkontrolle) return null
     const fach = faecher.find((f) => f.id === lernkontrolle.fachId)
-    if (!fach) return
+    if (!fach) return null
     const exportLZ: LezioExportLernziel[] = lernziele
       .filter((l) => l.lernkontrolleId === lernkontrolleId)
       .map(({ kategorie, label, kriterien, beschreibung }) => ({
@@ -157,16 +160,21 @@ export function useFaecherLernkontrollenLernzielActions(
       lernziele: exportLZ,
     }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-    await saveBlobToDisk(blob, `${lernkontrolle.name}.lezio`, LEZIO_FILTERS)
+    return saveBlobToDisk(blob, `${bereinigeDateiname(lernkontrolle.name) || 'Lernkontrolle'}.lezio`, LEZIO_FILTERS)
   }, [lernkontrollen, faecher, lernziele])
 
-  const exportFach = useCallback(async (fachId: string): Promise<void> => {
+  const exportFach = useCallback(async (fachId: string): Promise<string | null> => {
     const fach = faecher.find((f) => f.id === fachId)
-    if (!fach) return
+    if (!fach) return null
     const JSZip = (await import('jszip')).default
     const zip = new JSZip()
     const fachLernkontrollen = lernkontrollen.filter((t) => t.fachId === fachId && isVorlage(t))
-    for (const lernkontrolle of fachLernkontrollen) {
+    // Zwei Vorlagen mit gleichem Namen würden sich im ZIP sonst überschreiben;
+    // ein „/“ im Namen erzeugte einen Unterordner.
+    const dateinamen = eindeutigeDateinamen(
+      fachLernkontrollen.map((lk) => `${bereinigeDateiname(lk.name) || 'Lernkontrolle'}.lezio`),
+    )
+    for (const [i, lernkontrolle] of fachLernkontrollen.entries()) {
       const exportLZ: LezioExportLernziel[] = lernziele
         .filter((l) => l.lernkontrolleId === lernkontrolle.id)
         .map(({ kategorie, label, kriterien, beschreibung }) => ({
@@ -179,10 +187,10 @@ export function useFaecherLernkontrollenLernzielActions(
         lernkontrolle: { name: lernkontrolle.name, typ: lernkontrolle.typ, stufe: lernkontrolle.stufe },
         lernziele: exportLZ,
       }
-      zip.file(`${lernkontrolle.name}.lezio`, JSON.stringify(payload, null, 2))
+      zip.file(dateinamen[i], JSON.stringify(payload, null, 2))
     }
     const blob = await zip.generateAsync({ type: 'blob' })
-    await saveBlobToDisk(blob, `${fach.name}.zip`, ZIP_FILTERS)
+    return saveBlobToDisk(blob, `${bereinigeDateiname(fach.name) || 'Fach'}.zip`, ZIP_FILTERS)
   }, [lernkontrollen, faecher, lernziele])
 
   // Kopiert eine Vorlage samt Lernzielen als eigenständige Lernkontrolle einer

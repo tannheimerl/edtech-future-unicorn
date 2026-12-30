@@ -100,7 +100,7 @@ export const ElterngespraechFlow = ({ klassId }: { klassId: string }) => {
     setIsGenerating(true)
     try {
       const baseFilename = `${sanitizeFilename(klasse.name)}_${sanitizeFilename(fach.name)}`
-      await downloadElterngespraeche(
+      const gespeichert = await downloadElterngespraeche(
         targetStudents.map(student => ({
           filename: `Elterngespraech_${sanitizeFilename(fullName(student))}_${sanitizeFilename(fach.name)}.pdf`,
           props: pdfPropsFor(student.id)!,
@@ -108,6 +108,7 @@ export const ElterngespraechFlow = ({ klassId }: { klassId: string }) => {
         `Elterngespraeche_${baseFilename}.zip`,
         `Gesamt_Elterngespraeche_${baseFilename}.pdf`,
       )
+      if (gespeichert) toast.success(targetStudents.length === 1 ? 'PDF gespeichert.' : 'PDFs gespeichert.')
     } catch (err) {
       console.error(err)
       toast.error('PDF konnte nicht erstellt werden.')

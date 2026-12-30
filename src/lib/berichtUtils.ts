@@ -187,14 +187,21 @@ export const triggerDownload = async (
   );
 };
 
+const VERBOTEN_IN_DATEINAMEN = '\\/:*?"<>|';
+
+// Entfernt, was unter Windows in Dateinamen verboten ist (inkl. Steuerzeichen
+// und Punkt/Leerzeichen am Ende); Leerzeichen im Namen bleiben.
+export const bereinigeDateiname = (name: string): string =>
+  [...name]
+    .filter((c) => c.charCodeAt(0) >= 32 && !VERBOTEN_IN_DATEINAMEN.includes(c))
+    .join("")
+    .trim()
+    .replace(/[. ]+$/, "");
+
 // Entfernt Pfad-/Sonderzeichen aus Namensbestandteilen (Schüler- und
 // Themennamen sind Freitext) und ersetzt Whitespace durch Unterstriche.
-export const sanitizeFilename = (name: string): string => {
-  return name
-    .replace(/[\\/:*?"<>|]/g, "")
-    .trim()
-    .replace(/\s+/g, "_");
-};
+export const sanitizeFilename = (name: string): string =>
+  bereinigeDateiname(name).replace(/\s+/g, "_");
 
 /**
  * Erzeugt einen Stapel PDFs und lädt ihn in genau einem Speichern-Dialog

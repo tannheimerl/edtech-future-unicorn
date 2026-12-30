@@ -20,6 +20,7 @@ import { LernkontrolleEditModal } from "@/components/lernziele/LernkontrolleEdit
 import { FachInVerwendungDialog } from "@/components/lernziele/FachInVerwendungDialog";
 import { cn, getFachColor } from "@/lib/utils";
 import { isVorlage, pruefungenMitFach } from "@/lib/vorlagen";
+import { toast } from "@/lib/toast";
 import { useLezioImport } from "@/hooks/useLezioImport";
 import { LezioImportModal } from "@/components/shared/LezioImportModal";
 import type { Lernkontrolle } from "@/types/domain";
@@ -101,6 +102,16 @@ const LernzielePage = () => {
   >(null);
   const [deleteFachId, setDeleteFachId] = useState<string | null>(null);
   // Fächer mit Lernkontrollen in Klassen lassen sich nicht löschen (Beurteilungen gingen verloren).
+  // Export mit Rückmeldung: Erfolg bzw. Fehler als Toast, Abbrechen bleibt still.
+  const exportieren = async (run: () => Promise<string | null>) => {
+    try {
+      if (await run()) toast.success("Exportiert.");
+    } catch (err) {
+      console.error("Export fehlgeschlagen:", err);
+      toast.error("Export fehlgeschlagen. Bitte versuche es erneut.");
+    }
+  };
+
   const fachInVerwendung = deleteFachId
     ? pruefungenMitFach(deleteFachId, pruefungen, alleLernkontrollen)
     : [];
@@ -402,7 +413,7 @@ const LernzielePage = () => {
                         <IconButton
                           onClick={(e) => {
                             e.stopPropagation();
-                            void exportFach(fach.id);
+                            void exportieren(() => exportFach(fach.id));
                           }}
                           aria-label={`${fach.name} exportieren`}
                         >
@@ -488,8 +499,8 @@ const LernzielePage = () => {
                                   <IconButton
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      void exportLernkontrolle(
-                                        lernkontrolle.id,
+                                      void exportieren(() =>
+                                        exportLernkontrolle(lernkontrolle.id),
                                       );
                                     }}
                                     aria-label="Lernkontrolle exportieren"
