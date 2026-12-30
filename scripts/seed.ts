@@ -1,58 +1,28 @@
 // Seeds a local Lezio SQLite database with the sample data from seed-data.ts.
 //
 // Usage:
-//   npm run seed                          # seeds the app's *currently configured* DB
-//   npm run seed -- --db=/path/to/lezio.db  # seeds a specific file (e.g. a fresh dev DB)
+//   npm run seed -- --db=/path/to/lezio.db  # seeds exactly this file (e.g. a fresh dev DB)
 //
-// Path resolution mirrors src-tauri/src/db_settings.rs::get_db_path(): if the
-// app has a custom path saved in db-settings.json (set via the in-app
-// Datenbank-Einstellungen), that file is seeded — NOT the per-OS default —
-// since that's the file the running app actually reads from. Only falls back
-// to the default app-data location if no custom path is configured. Existing
-// rows in every seeded table are cleared first, so the script is safe to re-run.
+// Existing rows in every seeded table are cleared first. That is why the
+// target must be named explicitly: an implicit default (the app's currently
+// configured database) would silently wipe a real working database.
 import Database from 'better-sqlite3'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { mkdirSync, existsSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { SCHEMA_STATEMENTS } from '../src/lib/schema'
 import {
   SEED_FAECHER, SEED_LERNKONTROLLEN, SEED_LERNZIELE, SEED_LERNZIELE_RILZ,
   SEED_LEHRPERSONEN, SEED_CLASSES, SEED_STUDENTS, SEED_KOMMENTARE,
 } from './seed-data'
 
-const APP_IDENTIFIER = 'com.lezio.app'
-
-// Mirrors the per-OS app-data directory Tauri resolves for this app identifier.
-const appDataDir = (): string => {
-  switch (process.platform) {
-    case 'darwin':
-      return join(homedir(), 'Library', 'Application Support', APP_IDENTIFIER)
-    case 'win32':
-      return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), APP_IDENTIFIER)
-    default:
-      return join(process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share'), APP_IDENTIFIER)
-  }
-}
-
-const defaultDbPath = (): string => join(appDataDir(), 'lezio.db')
-
-// Reads db-settings.json the same way db_settings.rs::get_db_path() does:
-// a custom path set via the in-app "Datenbank" settings takes priority over
-// the default location.
-const configuredDbPath = (): string | null => {
-  const settingsPath = join(appDataDir(), 'db-settings.json')
-  if (!existsSync(settingsPath)) return null
-  try {
-    const raw = JSON.parse(readFileSync(settingsPath, 'utf-8')) as { db_path?: string }
-    return raw.db_path || null
-  } catch {
-    return null
-  }
-}
-
 const dbArg = process.argv.find((a) => a.startsWith('--db='))
-const dbPath = dbArg ? dbArg.slice('--db='.length) : (configuredDbPath() ?? defaultDbPath())
-console.log(`Seeding ${dbPath}${dbArg ? ' (--db flag)' : configuredDbPath() ? ' (custom path from db-settings.json)' : ' (default app-data path)'}`)
+const dbPath = dbArg?.slice('--db='.length)
+if (!dbPath) {
+  console.error('Abbruch: Ziel-Datenbank fehlt. Aufruf: npm run seed -- --db=<pfad>')
+  console.error('Achtung: Alle Daten in dieser Datei werden ersetzt – nie die echte Lezio-Datenbank angeben.')
+  process.exit(1)
+}
+console.log(`Seeding ${dbPath}`)
 
 mkdirSync(join(dbPath, '..'), { recursive: true })
 const db = new Database(dbPath)
