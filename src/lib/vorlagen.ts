@@ -18,6 +18,24 @@ export const isVorlage = (lk: Pick<Lernkontrolle, 'autor'>): boolean => kopieFue
 export const kopienDerPruefung = (lernkontrollen: Lernkontrolle[], pruefungId: string): Lernkontrolle[] =>
   lernkontrollen.filter((lk) => kopieFuerPruefung(lk) === pruefungId)
 
+/**
+ * Prüfungen aller Klassen, die ein Fach verwenden — direkt (`fachId`) oder
+ * über eine Vorlagen-Kopie dieses Fachs. Solange es welche gibt, darf das Fach
+ * nicht gelöscht werden: Das Löschen nähme sonst alle diese Prüfungen samt
+ * Beurteilungen mit.
+ */
+export const pruefungenMitFach = (
+  fachId: string, pruefungen: Pruefung[], lernkontrollen: Lernkontrolle[],
+): Pruefung[] => {
+  const ueberKopie = new Set(
+    lernkontrollen
+      .filter((lk) => lk.fachId === fachId)
+      .map(kopieFuerPruefung)
+      .filter((id): id is string => id !== undefined),
+  )
+  return pruefungen.filter((p) => p.fachId === fachId || ueberKopie.has(p.id))
+}
+
 export type VorlageKopie = {
   lernkontrolle: Lernkontrolle
   lernziele: Lernziel[]

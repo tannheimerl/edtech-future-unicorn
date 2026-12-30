@@ -145,6 +145,38 @@ export function useSchuelerActions(
     [setStudents]
   )
 
+  // Räumt nach dem Löschen einer Prüfung bzw. von Lernzielen deren Versuche aus
+  // dem JSON der Schüler*innen (sonst blieben sie dort als Waisen liegen) und
+  // den Status gelöschter Lernziele aus dem State (die DB räumt ihn per
+  // Cascade). Geschrieben wird nur, wer sich ändert; der Status wird nie
+  // geschrieben — die betroffenen Lernziele existieren nicht mehr.
+  const entferneVersuche = useCallback(
+    ({ pruefungId, lernzielIds }: { pruefungId?: string; lernzielIds?: Set<string> }) => {
+      const betroffen = (lzId: string, v: Versuch) =>
+        (pruefungId !== undefined && v.pruefungId === pruefungId) || !!lernzielIds?.has(lzId)
+      setStudents((prev) =>
+        prev.map((s) => {
+          let changed = false
+          const lernzielVersuche: Record<string, Versuch[]> = {}
+          for (const [lzId, list] of Object.entries(s.lernzielVersuche ?? {})) {
+            const rest = list.filter((v) => !betroffen(lzId, v))
+            if (rest.length !== list.length) changed = true
+            if (rest.length > 0 || list.length === 0) lernzielVersuche[lzId] = rest
+          }
+          const lernzielStatus = lernzielIds
+            ? Object.fromEntries(Object.entries(s.lernzielStatus).filter(([lzId]) => !lernzielIds.has(lzId)))
+            : s.lernzielStatus
+          const statusChanged = Object.keys(lernzielStatus).length !== Object.keys(s.lernzielStatus).length
+          if (!changed && !statusChanged) return s
+          const updated: Schueler = { ...s, lernzielVersuche, lernzielStatus }
+          if (changed) dbSaveSchueler(updated).catch(notifyDbError)
+          return updated
+        })
+      )
+    },
+    [setStudents]
+  )
+
   return {
     getStudent,
     getStudentsForClass,
@@ -156,5 +188,6 @@ export function useSchuelerActions(
     setBvsa,
     updateLernzielStatus,
     setPruefungVersuche,
+    entferneVersuche,
   }
 }

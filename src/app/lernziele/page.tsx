@@ -17,8 +17,9 @@ import { SearchBar } from "@/components/shared/SearchBar";
 import { SortMenu } from "@/components/shared/SortMenu";
 import { LernkontrolleLZSection } from "@/components/lernziele/LernkontrolleLZSection";
 import { LernkontrolleEditModal } from "@/components/lernziele/LernkontrolleEditModal";
+import { FachInVerwendungDialog } from "@/components/lernziele/FachInVerwendungDialog";
 import { cn, getFachColor } from "@/lib/utils";
-import { isVorlage } from "@/lib/vorlagen";
+import { isVorlage, pruefungenMitFach } from "@/lib/vorlagen";
 import { useLezioImport } from "@/hooks/useLezioImport";
 import { LezioImportModal } from "@/components/shared/LezioImportModal";
 import type { Lernkontrolle } from "@/types/domain";
@@ -64,6 +65,8 @@ const LernzielePage = () => {
     exportFach,
     deleteLernkontrolle,
     deleteFach,
+    pruefungen,
+    classes,
     loadError,
     missingDbPath,
     reloadData,
@@ -97,6 +100,10 @@ const LernzielePage = () => {
     string | null
   >(null);
   const [deleteFachId, setDeleteFachId] = useState<string | null>(null);
+  // Fächer mit Lernkontrollen in Klassen lassen sich nicht löschen (Beurteilungen gingen verloren).
+  const fachInVerwendung = deleteFachId
+    ? pruefungenMitFach(deleteFachId, pruefungen, alleLernkontrollen)
+    : [];
   const [editFachId, setEditFachId] = useState<string | null>(null);
   const newLernkontrolleFachId = faecher[0]?.id ?? null;
 
@@ -622,12 +629,12 @@ const LernzielePage = () => {
         }}
       />
       <ConfirmDialog
-        open={!!deleteFachId}
+        open={!!deleteFachId && fachInVerwendung.length === 0}
         onOpenChange={(o) => {
           if (!o) setDeleteFachId(null);
         }}
         title="Fach löschen"
-        description="Soll dieses Fach mit allen zugehörigen Lernkontrollen und Lernzielen wirklich dauerhaft gelöscht werden?"
+        description="Soll dieses Fach mit allen zugehörigen Vorlagen und Lernzielen wirklich dauerhaft gelöscht werden?"
         confirmLabel="Löschen"
         onConfirm={() => {
           if (deleteFachId) {
@@ -635,6 +642,15 @@ const LernzielePage = () => {
             setDeleteFachId(null);
           }
         }}
+      />
+      <FachInVerwendungDialog
+        open={!!deleteFachId && fachInVerwendung.length > 0}
+        onOpenChange={(o) => {
+          if (!o) setDeleteFachId(null);
+        }}
+        fachName={faecher.find((f) => f.id === deleteFachId)?.name ?? ""}
+        pruefungen={fachInVerwendung}
+        classes={classes}
       />
 
       <LezioImportModal imp={lezio} />
