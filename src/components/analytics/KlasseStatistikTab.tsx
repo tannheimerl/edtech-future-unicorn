@@ -16,6 +16,7 @@ import { buildElterngespraech } from "@/lib/elterngespraech";
 import { fullName, getFachColor } from "@/lib/utils";
 import {
   collectStatCells,
+  ohneKlassenvergleich,
   type StatistikAnsicht,
   type StatistikEbene,
   type StatistikKat,
@@ -100,14 +101,18 @@ export const KlasseStatistikTab = ({
     ? chosenSchuelerId
     : "";
 
+  // RILZ-Prüfungen gehören nicht in die Klassenansicht — nur in die Einzelansicht.
   const pruefungOptions = pruefungen
     .filter((p) => !fachId || p.fachId === fachId)
-    .filter((p) => !schuelerId || p.schuelerIds.includes(schuelerId))
+    .filter((p) => (schuelerId ? p.schuelerIds.includes(schuelerId) : !p.nurRilz))
     .map((p) => ({ value: p.id, label: `${p.name} · ${formatDateCH(p.datum)}` }));
   const pruefungId = pruefungOptions.some((o) => o.value === chosenPruefungId)
     ? chosenPruefungId
     : "";
 
+  // Ohne gewählte Schüler*in: Klassenwerte (RILZ-Kinder zählen in ihrem
+  // RILZ-Fach nicht, RILZ-Prüfungen fehlen). Mit gewählter Schüler*in: alles
+  // dieses Kindes, auch seine RILZ-Prüfungen.
   const cells = useMemo(
     () =>
       collectStatCells({
@@ -119,12 +124,13 @@ export const KlasseStatistikTab = ({
         schuelerId,
         pruefungId,
         kat,
+        klassenwerte: !schuelerId,
       }),
     [pruefungen, students, lernziele, lernkontrollen, fachId, schuelerId, pruefungId, kat],
   );
 
   // Klassenbasis für den Benchmark im Schüler*innen-Dashboard: gleiche
-  // Filter, aber alle Kinder.
+  // Filter, alle Kinder, nur Klassenwerte.
   const klasseCells = useMemo(
     () =>
       schuelerId
@@ -137,6 +143,7 @@ export const KlasseStatistikTab = ({
             schuelerId: "",
             pruefungId,
             kat,
+            klassenwerte: true,
           })
         : cells,
     [cells, pruefungen, students, lernziele, lernkontrollen, fachId, schuelerId, pruefungId, kat],
@@ -160,6 +167,7 @@ export const KlasseStatistikTab = ({
         faecher,
         pruefungen,
         lernziele,
+        ohneVergleich: ohneKlassenvergleich(cells, student, pruefungen),
       })
     : null;
 

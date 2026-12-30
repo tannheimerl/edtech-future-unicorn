@@ -55,7 +55,8 @@ export const ElterngespraechFlow = ({ klassId }: { klassId: string }) => {
   const datenByStudent = new Map<string, ReturnType<typeof elterngespraechFuerFach>>()
   if (fachId) {
     const basis = { pruefungen, students, lernziele, lernkontrollen }
-    const klasseCells = collectStatCells({ ...basis, fachId, schuelerId: '', pruefungId: '', kat: 'all' })
+    // Klassenwerte: ohne RILZ-Prüfungen und ohne RILZ-Kinder in ihrem RILZ-Fach.
+    const klasseCells = collectStatCells({ ...basis, fachId, schuelerId: '', pruefungId: '', kat: 'all', klassenwerte: true })
     for (const s of students) {
       datenByStudent.set(s.id, elterngespraechFuerFach({ ...basis, faecher, fachId, schuelerId: s.id, klasseCells }))
     }

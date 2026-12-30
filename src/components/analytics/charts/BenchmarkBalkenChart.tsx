@@ -26,13 +26,18 @@ export type BenchmarkDatum = {
 
 const ROW_HEIGHT = 56;
 
-/** Horizontale Balken: Kind (primary) neben dem Klassenschnitt (gedämpft). */
+/**
+ * Horizontale Balken: Kind (primary) neben dem Klassenschnitt (gedämpft).
+ * `ohneSchnitt` (RILZ): nur die Balken des Kindes.
+ */
 export const BenchmarkBalkenChart = ({
   data,
   kindLabel,
+  ohneSchnitt = false,
 }: {
   data: BenchmarkDatum[];
   kindLabel: string;
+  ohneSchnitt?: boolean;
 }) => (
   <ResponsiveContainer width="100%" height={data.length * ROW_HEIGHT + 56}>
     <BarChart
@@ -78,14 +83,16 @@ export const BenchmarkBalkenChart = ({
         radius={[0, 4, 4, 0]}
         barSize={16}
       />
-      <Bar
-        dataKey="schnitt"
-        name="Klassenschnitt"
-        fill={CHART_COLORS.benchmark}
-        fillOpacity={0.45}
-        radius={[0, 4, 4, 0]}
-        barSize={16}
-      />
+      {!ohneSchnitt && (
+        <Bar
+          dataKey="schnitt"
+          name="Klassenschnitt"
+          fill={CHART_COLORS.benchmark}
+          fillOpacity={0.45}
+          radius={[0, 4, 4, 0]}
+          barSize={16}
+        />
+      )}
     </BarChart>
   </ResponsiveContainer>
 );

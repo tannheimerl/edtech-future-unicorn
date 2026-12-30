@@ -13,7 +13,7 @@ import {
 import { StaerkenLueckenListe } from "@/components/analytics/StaerkenLueckenListe";
 import { BenchmarkBalkenChart } from "@/components/analytics/charts/BenchmarkBalkenChart";
 import { cn } from "@/lib/utils";
-import type { ElterngespraechDaten } from "@/lib/elterngespraech";
+import { RILZ_HINWEIS, type ElterngespraechDaten } from "@/lib/elterngespraech";
 
 /** Im Dashboard sichtbare Stärken bzw. Lücken; das PDF zeigt alle aus `daten`. */
 const DASHBOARD_LZ = 3;
@@ -80,15 +80,25 @@ export const StatistikDashboardSchueler = ({
         })}
       </div>
 
+      {daten.ohneKlassenvergleich && (
+        <p className="shrink-0 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+          {RILZ_HINWEIS}
+        </p>
+      )}
+
       <div className="grid flex-1 grid-cols-1 gap-2 lg:grid-cols-2">
         {daten.vergleich.length > 0 && (
           <DashboardCard
             fill
             scroll
-            title={daten.vergleichTitel}
-            hint="Vergleich mit dem Klassenschnitt, nur aus Prüfungen, an denen das Kind teilgenommen hat"
+            title={daten.ohneKlassenvergleich ? daten.vergleichTitel.replace("Vergleich", "Erreichung") : daten.vergleichTitel}
+            hint={
+              daten.ohneKlassenvergleich
+                ? "Erreichung des Kindes pro Prüfung bzw. Fach"
+                : "Vergleich mit dem Klassenschnitt, nur aus Prüfungen, an denen das Kind teilgenommen hat"
+            }
           >
-            <BenchmarkBalkenChart data={daten.vergleich} kindLabel={name} />
+            <BenchmarkBalkenChart data={daten.vergleich} kindLabel={name} ohneSchnitt={daten.ohneKlassenvergleich} />
           </DashboardCard>
         )}
 
@@ -103,7 +113,11 @@ export const StatistikDashboardSchueler = ({
           <DashboardCard
             fill
             title="Stärken"
-            hint="Erreichte Lernziele mit dem grössten Vorsprung zum Klassenschnitt"
+            hint={
+              daten.ohneKlassenvergleich
+                ? "Erreichte Lernziele mit der höchsten Erreichung"
+                : "Erreichte Lernziele mit dem grössten Vorsprung zum Klassenschnitt"
+            }
             footer={alleAnzeigen(daten.staerken.length)}
           >
             <StaerkenLueckenListe
@@ -114,7 +128,11 @@ export const StatistikDashboardSchueler = ({
           <DashboardCard
             fill
             title="Hier gibt es noch Potenzial"
-            hint="Lernziele unter 75 % mit dem grössten Abstand zum Klassenschnitt"
+            hint={
+              daten.ohneKlassenvergleich
+                ? "Lernziele unter 75 %, tiefste Erreichung zuerst"
+                : "Lernziele unter 75 % mit dem grössten Abstand zum Klassenschnitt"
+            }
             footer={alleAnzeigen(daten.luecken.length)}
           >
             <StaerkenLueckenListe

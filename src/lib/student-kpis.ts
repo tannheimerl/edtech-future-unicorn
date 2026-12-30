@@ -33,9 +33,12 @@ export const isLZSkipped = (lz: Lernziel, student: Schueler, lernkontrollen: Ler
 export const isPruefungStudentBewertet = (
   pruefung: Pick<Pruefung, 'id' | 'lernzielIds' | 'nurRilz'>, student: Schueler, lernziele: Lernziel[], lernkontrollen: Lernkontrolle[],
 ): boolean => {
+  // Nur existierende Lernziele (wie bewertungsZellen): Eine verwaiste ID aus
+  // Altdaten (Lernziel früher gelöscht) liesse sich nie bewerten und hielte
+  // die Schüler*in sonst für immer auf „nicht bewertet“.
   const applicable = pruefung.lernzielIds.filter((lzId) => {
     const lz = lernziele.find((l) => l.id === lzId)
-    return !(lz && !pruefung.nurRilz && isLZSkipped(lz, student, lernkontrollen))
+    return !!lz && !(!pruefung.nurRilz && isLZSkipped(lz, student, lernkontrollen))
   })
   // Nur Versuche dieser Prüfung zählen — Bewertungen anderer Prüfungen mit
   // denselben Lernzielen (gleiche Vorlage) machen sie nicht "bewertet".

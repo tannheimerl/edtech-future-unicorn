@@ -62,9 +62,12 @@ export const StatistikErklaerung = () => (
         denen es teilgenommen hat.
       </p>
       <p>
-        <span className="font-semibold">RILZ:</span> Anspruchsvolle Lernziele in
-        einem RILZ-Fach zählen für die betroffene Schüler*in nicht, ausser in
-        einer reinen RILZ-Prüfung.
+        <span className="font-semibold">RILZ:</span> Kinder mit RILZ zählen in
+        ihrem RILZ-Fach nicht in den Klassenwerten, und RILZ-Prüfungen
+        erscheinen nicht in der Klassenansicht. Wählst du das Kind im Filter,
+        siehst du seine Werte einzeln – ohne Vergleich mit der Klasse. In
+        regulären Prüfungen zählen anspruchsvolle Lernziele in seinem RILZ-Fach
+        für das Kind nicht.
       </p>
       <p>
         <span className="font-semibold">Filter:</span> Fach, Schüler*in,

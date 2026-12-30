@@ -1,8 +1,9 @@
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
 import { BERICHT_ACCENT, BERICHT_BORDER } from "@/lib/berichtIcons";
-import type {
-  ElterngespraechDaten,
-  ElterngespraechLernziel,
+import {
+  RILZ_HINWEIS,
+  type ElterngespraechDaten,
+  type ElterngespraechLernziel,
 } from "@/lib/elterngespraech";
 import type { DashboardKpi } from "@/lib/statistik";
 
@@ -159,7 +160,9 @@ const KpiInhalt = ({ kpi, label }: { kpi: DashboardKpi; label?: string }) => (
     >
       {fmt(kpi.wert, kpi.einheit)}
     </Text>
-    <Text style={s.kpiSchnitt}>Klasse Ø {fmt(kpi.schnitt, kpi.einheit)}</Text>
+    {kpi.schnitt !== undefined && (
+      <Text style={s.kpiSchnitt}>Klasse Ø {fmt(kpi.schnitt, kpi.einheit)}</Text>
+    )}
   </>
 );
 
@@ -231,7 +234,7 @@ const LzListe = ({
             {r.kontext ? <Text style={s.lzKontext}>{r.kontext}</Text> : null}
           </View>
           <Text style={[s.lzPct, { color: scoreHex(r.kind) }]}>{r.kind} %</Text>
-          <Text style={s.lzSchnitt}>Ø {r.schnitt} %</Text>
+          {r.schnitt !== null && <Text style={s.lzSchnitt}>Ø {r.schnitt} %</Text>}
         </View>
       ))}
     </View>
@@ -249,7 +252,9 @@ const ElterngespraechSeite = ({
     <View style={s.accentStrip} fixed />
     <Text style={s.title}>Lernstand für das Elterngespräch</Text>
     <Text style={s.subtitle}>
-      Erreichung der Lernziele im Vergleich zum Klassenschnitt
+      {daten.ohneKlassenvergleich
+        ? `Erreichung der Lernziele · ${RILZ_HINWEIS}`
+        : "Erreichung der Lernziele im Vergleich zum Klassenschnitt"}
     </Text>
 
     <View style={s.infoRow}>
@@ -288,26 +293,34 @@ const ElterngespraechSeite = ({
 
     {daten.vergleich.length > 0 && (
       <View style={s.section}>
-        <Text style={s.sectionTitle}>{daten.vergleichTitel}</Text>
+        <Text style={s.sectionTitle}>
+          {daten.ohneKlassenvergleich
+            ? daten.vergleichTitel.replace("Vergleich", "Erreichung")
+            : daten.vergleichTitel}
+        </Text>
         <View style={s.legend}>
           <View style={s.legendItem}>
             <View style={[s.legendDot, { backgroundColor: KIND }]} />
             <Text style={s.legendText}>{schuelerName}</Text>
           </View>
-          <View style={s.legendItem}>
-            <View style={[s.legendDot, { backgroundColor: SCHNITT }]} />
-            <Text style={s.legendText}>Klassenschnitt</Text>
-          </View>
+          {!daten.ohneKlassenvergleich && (
+            <View style={s.legendItem}>
+              <View style={[s.legendDot, { backgroundColor: SCHNITT }]} />
+              <Text style={s.legendText}>Klassenschnitt</Text>
+            </View>
+          )}
         </View>
         {daten.vergleich.map((v) => (
           <View key={v.id} style={s.barRow} wrap={false}>
             <Text style={s.barLabel}>{v.label}</Text>
             <View style={s.barTrackWrap}>
               <Bar pct={v.kind} color={KIND} />
-              <Bar pct={v.schnitt} color={SCHNITT} />
+              {!daten.ohneKlassenvergleich && <Bar pct={v.schnitt} color={SCHNITT} />}
             </View>
             <Text style={s.barValue}>
-              {fmt(v.kind, "%")} / Ø {fmt(v.schnitt, "%")}
+              {daten.ohneKlassenvergleich
+                ? fmt(v.kind, "%")
+                : `${fmt(v.kind, "%")} / Ø ${fmt(v.schnitt, "%")}`}
             </Text>
           </View>
         ))}
@@ -327,8 +340,10 @@ const ElterngespraechSeite = ({
 
     <Text style={s.footnote} fixed>
       Erreichung: erreicht = 100 %, teilweise = 50 %, nicht erreicht und nicht
-      bearbeitet = 0 %; noch nicht bewertete Lernziele zählen nicht mit. Klassenschnitt = Durchschnitt
-      der Werte aller Schüler*innen in denselben Prüfungen.
+      bearbeitet = 0 %; noch nicht bewertete Lernziele zählen nicht mit.
+      {daten.ohneKlassenvergleich
+        ? " Individuelle Lernziele (RILZ): kein Vergleich mit der Klasse."
+        : " Klassenschnitt = Durchschnitt der Werte aller Schüler*innen in denselben Prüfungen."}
     </Text>
   </Page>
 );

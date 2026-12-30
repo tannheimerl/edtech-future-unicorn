@@ -44,9 +44,11 @@ export const StaerkenLueckenListe = ({
           >
             {r.kind} %
           </span>
-          <span className="w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-            Ø {r.schnitt} %
-          </span>
+          {r.schnitt !== null && (
+            <span className="w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+              Ø {r.schnitt} %
+            </span>
+          )}
         </li>
       ))}
     </ul>

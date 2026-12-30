@@ -58,11 +58,43 @@ export type StatFilter = {
   schuelerId: string
   pruefungId: string
   kat: StatistikKat
+  /**
+   * Nur Felder, die in Klassenwerte eingehen (siehe `zaehltFuerKlasse`): für
+   * alles, was die Klasse zusammenfasst — Klassen-Dashboard, Klassen-Listen,
+   * Benchmark im Schüler*innen-Dashboard und im Elterngespräch.
+   */
+  klassenwerte?: boolean
+}
+
+/**
+ * RILZ-Kinder laufen in ihrem RILZ-Fach parallel zur Klasse (eigene
+ * RILZ-Prüfungen, eigene Lernziele) und sind dort nicht mit ihr vergleichbar.
+ * In Klassenwerten zählen darum weder RILZ-Prüfungen noch Felder von Kindern in
+ * ihrem RILZ-Fach. In anderen Fächern zählen sie normal; einzeln betrachtet
+ * (Schüler*in gewählt) bleibt alles sichtbar.
+ */
+export const zaehltFuerKlasse = (
+  p: Pick<Pruefung, 'nurRilz' | 'fachId'>, s: Pick<Schueler, 'rilzFachIds'>,
+): boolean => !p.nurRilz && !s.rilzFachIds?.includes(p.fachId)
+
+/**
+ * Ob ein Kind für diese Zellen nicht mit der Klasse verglichen werden kann:
+ * sobald RILZ-Prüfungen oder sein RILZ-Fach dabei sind. Elterngespräch und
+ * Schüler*innen-Dashboard zeigen dann nur die Werte des Kindes.
+ */
+export const ohneKlassenvergleich = (
+  kindCells: StatCell[], student: Pick<Schueler, 'rilzFachIds'>, pruefungen: Pick<Pruefung, 'id' | 'nurRilz' | 'fachId'>[],
+): boolean => {
+  const byId = new Map(pruefungen.map((p) => [p.id, p]))
+  return kindCells.some((c) => {
+    const p = byId.get(c.pruefungId)
+    return !!p && !zaehltFuerKlasse(p, student)
+  })
 }
 
 /** Alle Felder (abgeschlossene Prüfung × Teilnehmende × Lernziel) nach Filter und RILZ-Regel. */
 const forEachFeld = (
-  { pruefungen, students, lernziele, lernkontrollen, fachId, schuelerId, pruefungId, kat }: StatFilter,
+  { pruefungen, students, lernziele, lernkontrollen, fachId, schuelerId, pruefungId, kat, klassenwerte }: StatFilter,
   visit: (p: Pruefung, sId: string, lz: Lernziel, status: Status | undefined) => void,
 ): void => {
   const studentById = new Map(students.map((s) => [s.id, s]))
@@ -76,6 +108,7 @@ const forEachFeld = (
       if (schuelerId && sId !== schuelerId) continue
       const student = studentById.get(sId)
       if (!student) continue
+      if (klassenwerte && !zaehltFuerKlasse(p, student)) continue
       for (const lz of pLernziele) {
         const lzId = lz.id
         if (kat !== 'all' && lz.kategorie !== kat) continue
@@ -283,7 +316,13 @@ export const klassenKpis = (cells: StatCell[]): DashboardKpi[] => [
   { key: 'bearbeitet', label: 'A-Lernziele bearbeitet Ø', wert: bearbeitungsSchnitt(cells), einheit: '%', hoeherBesser: true, skala: 'neutral' },
 ]
 
-export const schuelerKpis = (kindCells: StatCell[], klasseCells: StatCell[]): DashboardKpi[] => {
+/** `ohneVergleich`: ohne „Klasse Ø“ (siehe `ohneKlassenvergleich`) — `schnitt` bleibt undefined. */
+export const schuelerKpis = (kindCells: StatCell[], klasseCells: StatCell[], ohneVergleich = false): DashboardKpi[] => {
+  const kpis = schuelerKpisMitSchnitt(kindCells, klasseCells)
+  return ohneVergleich ? kpis.map((k) => ({ ...k, schnitt: undefined })) : kpis
+}
+
+const schuelerKpisMitSchnitt = (kindCells: StatCell[], klasseCells: StatCell[]): DashboardKpi[] => {
   const bench = benchmarkCells(klasseCells, kindCells)
   const kind = countCells(kindCells)
   return [
@@ -347,18 +386,23 @@ export type LernzielVergleich = {
   lernzielId: string
   kategorie: LernzielKategorie
   kind: number
-  schnitt: number
+  /** `null` nur ohne Klassenvergleich (`ohneVergleich`). */
+  schnitt: number | null
+  /** Vorsprung gegenüber der Klasse; ohne Klassenvergleich der Wert des Kindes. */
   diff: number
 }
 
 /**
  * Stärken (Kind ≥ 75 %, grösster Vorsprung zuerst) und Lücken (Kind < 75 %,
  * grösster Rückstand zuerst) pro Lernziel einer Prüfung, je max. `n`.
+ * `ohneVergleich` (RILZ, siehe `ohneKlassenvergleich`): nur nach dem Wert des
+ * Kindes sortiert, ohne Klassenschnitt.
  */
 export const staerkenLuecken = (
   kindCells: StatCell[],
   klasseCells: StatCell[],
   n = 5,
+  ohneVergleich = false,
 ): { staerken: LernzielVergleich[]; luecken: LernzielVergleich[] } => {
   const bench = groupCells(
     benchmarkCells(klasseCells, kindCells).map((c) => ({ ...c, lernzielId: columnKeyOf(c, 'lernziel') })),
@@ -367,9 +411,15 @@ export const staerkenLuecken = (
   const rows: LernzielVergleich[] = []
   for (const c of kindCells) {
     const kind = pctOrNull([c])
+    if (kind === null) continue
+    const base = { pruefungId: c.pruefungId, lernzielId: c.lernzielId, kategorie: c.kategorie, kind }
+    if (ohneVergleich) {
+      rows.push({ ...base, schnitt: null, diff: kind })
+      continue
+    }
     const schnitt = klassenSchnitt(bench.get(columnKeyOf(c, 'lernziel')) ?? [])
-    if (kind === null || schnitt === null) continue
-    rows.push({ pruefungId: c.pruefungId, lernzielId: c.lernzielId, kategorie: c.kategorie, kind, schnitt, diff: kind - schnitt })
+    if (schnitt === null) continue
+    rows.push({ ...base, schnitt, diff: kind - schnitt })
   }
   return {
     staerken: rows.filter((r) => r.kind >= 75).sort((a, b) => b.diff - a.diff).slice(0, n),

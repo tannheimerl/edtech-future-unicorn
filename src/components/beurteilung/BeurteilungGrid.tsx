@@ -65,7 +65,8 @@ export const BeurteilungGrid = ({ pruefungId, klassId, fokusSchuelerId }: Props)
     });
   })();
 
-  const allLzIds = pruefung?.lernzielIds ?? [];
+  // Nur Lernziele, die es gibt (= Spalten des Grids) — verwaiste IDs aus Altdaten zählen nicht.
+  const allLzIds = lzGroups.flatMap((g) => [...g.grundlegend, ...g.anspruchsvoll]).map((lz) => lz.id);
   const hasG = lzGroups.some((g) => g.grundlegend.length > 0);
   const hasA = lzGroups.some((g) => g.anspruchsvoll.length > 0);
   // Linker Rand der A-%-Spalte: kräftig, wenn sie die erste %-Spalte ist.
