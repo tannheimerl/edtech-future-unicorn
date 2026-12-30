@@ -82,6 +82,10 @@
   --color-status-not-reached-fg: var(--status-not-reached-fg);
   --color-status-none-soft: var(--status-none-soft);
   --color-status-none-fg: var(--status-none-fg);
+  /* «nicht bearbeitet» (Schüler*in) — bewusst nicht RAG, damit es nicht wie «nicht erreicht» aussieht */
+  --color-status-skipped: var(--status-skipped);
+  --color-status-skipped-soft: var(--status-skipped-soft);
+  --color-status-skipped-fg: var(--status-skipped-fg);
 
   /* ── RILZ — semantic accent for RILZ students ──────────────── */
   --color-rilz: var(--rilz);
@@ -160,6 +164,9 @@
   --status-not-reached-fg: oklch(0.55 0.2 27);
   --status-none-soft: oklch(0.95 0.004 265); /* neutral, "nicht bewertet" */
   --status-none-fg: oklch(0.55 0.01 265);
+  --status-skipped: oklch(0.6 0.12 300);
+  --status-skipped-soft: oklch(0.94 0.035 300);
+  --status-skipped-fg: oklch(0.5 0.12 300);
 
   /* RILZ accent (warm orange) */
   --rilz: oklch(0.7 0.17 55);
@@ -222,6 +229,9 @@
   --status-not-reached-fg: oklch(0.8 0.14 25);
   --status-none-soft: oklch(0.25 0.01 265);
   --status-none-fg: oklch(0.65 0.01 265);
+  --status-skipped: oklch(0.7 0.1 300);
+  --status-skipped-soft: oklch(0.3 0.06 300);
+  --status-skipped-fg: oklch(0.82 0.09 300);
 
   /* RILZ accent (warm orange) */
   --rilz: oklch(0.72 0.16 58);
