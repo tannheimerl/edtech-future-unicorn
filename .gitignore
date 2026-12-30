@@ -44,3 +44,6 @@ next-env.d.ts
 ss_*.png
 verify*.png
 response.json
+
+# e2e test output (test DB, screenshots, report)
+/e2e/.out/
