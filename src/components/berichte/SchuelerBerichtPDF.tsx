@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Svg,
   Line,
+  Rect,
 } from "@react-pdf/renderer";
 import type { Status } from "@/types/domain";
 import {
@@ -129,6 +130,10 @@ const s = StyleSheet.create({
   },
   lzText: { fontSize: 9.5, lineHeight: 1.45, color: TEXT },
 
+  // ── «Lernziel nicht bearbeitet»-Checkbox (nur anspruchsvolle LZ) ──
+  nbRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
+  nbText: { fontSize: 8.5, color: TEXT_MUTED, marginLeft: 4 },
+
   // ── Empty state ──
   emptyState: {
     borderWidth: 0.75,
@@ -231,6 +236,46 @@ const CrossMark = () => {
   );
 };
 
+// Checkbox wie im Beurteilungsraster der Schule; angekreuzt, wenn das
+// Lernziel nicht bearbeitet wurde.
+const NichtBearbeitetBox = ({ checked }: { checked: boolean }) => {
+  return (
+    <Svg width={9} height={9} viewBox="0 0 9 9">
+      <Rect
+        x="0.5"
+        y="0.5"
+        width="8"
+        height="8"
+        stroke={BORDER}
+        strokeWidth={0.9}
+        fill="none"
+      />
+      {checked && (
+        <Line
+          x1="2"
+          y1="2"
+          x2="7"
+          y2="7"
+          stroke={ACCENT}
+          strokeWidth={1.4}
+          strokeLinecap="round"
+        />
+      )}
+      {checked && (
+        <Line
+          x1="7"
+          y1="2"
+          x2="2"
+          y2="7"
+          stroke={ACCENT}
+          strokeWidth={1.4}
+          strokeLinecap="round"
+        />
+      )}
+    </Svg>
+  );
+};
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export type SchuelerBerichtPDFProps = {
@@ -242,24 +287,32 @@ export type SchuelerBerichtPDFProps = {
   lernziele: Array<{
     label: string;
     kategorie: "grundlegend" | "anspruchsvoll";
-    status: Status;
+    /**
+     * `not_attempted` = nicht bearbeitet. `undefined` = Beurteilung
+     * ausstehend: Die Zeile bleibt im Bericht leer (kein Kreuz, keine Checkbox).
+     */
+    status: Status | undefined;
   }>;
   kommentar?: string;
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+// Grundlegende Lernziele: teilweise (und defensiv `not_attempted`) gilt als
+// «noch nicht erreicht». Ausstehend (`undefined`) bleibt leer.
 const grundlegendMark = (
-  status: Status,
+  status: Status | undefined,
   col: "nicht" | "erreicht",
 ): boolean => {
-  if (col === "nicht")
-    return status === "not_reached" || status === "partially_reached";
+  if (status === undefined) return false;
+  if (col === "nicht") return status !== "reached";
   return status === "reached";
 };
 
+// Bei `not_attempted` wird keine Spalte angekreuzt, sondern die Checkbox
+// «Lernziel nicht bearbeitet». Ausstehend (`undefined`) bleibt ganz leer.
 const anspruchsvollMark = (
-  status: Status,
+  status: Status | undefined,
   col: "nicht" | "teilweise" | "erreicht",
 ): boolean => {
   return (
@@ -379,6 +432,12 @@ export const SchuelerBerichtPage = ({
             <View key={i} style={s.dataRow} wrap={false}>
               <View style={s.lzCell}>
                 <Text style={s.lzText}>{lz.label}</Text>
+                <View style={s.nbRow}>
+                  <NichtBearbeitetBox
+                    checked={lz.status === "not_attempted"}
+                  />
+                  <Text style={s.nbText}>Lernziel nicht bearbeitet</Text>
+                </View>
               </View>
               <View style={s.statusCell}>
                 {anspruchsvollMark(lz.status, "nicht") && <CrossMark />}

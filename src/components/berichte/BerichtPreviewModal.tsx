@@ -8,7 +8,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { generatePdfBlob } from '@/lib/berichtUtils'
 import { useData } from '@/contexts/DataContext'
 import type { SchuelerBerichtPDFProps } from '@/components/berichte/SchuelerBerichtPDF'
-import type { Fach, Klasse, Lernziel, Schueler, Lernkontrolle } from '@/types/domain'
+import type { Fach, Klasse, Lernziel, Schueler, Lernkontrolle, Pruefung } from '@/types/domain'
+import { pruefungBerichtStatus } from '@/lib/versuche'
 
 type Props = {
   open: boolean
@@ -17,6 +18,7 @@ type Props = {
   klasse: Klasse
   fach: Fach
   thema: Lernkontrolle
+  pruefung: Pick<Pruefung, 'id' | 'schuelerIds'>
   activeLz: Lernziel[]
   kommentar: string
   onKommentarChange: (value: string) => void
@@ -34,6 +36,7 @@ export const BerichtPreviewModal = ({
   klasse,
   fach,
   thema,
+  pruefung,
   activeLz,
   kommentar,
   onKommentarChange,
@@ -85,7 +88,7 @@ export const BerichtPreviewModal = ({
           lernziele: activeLz.map(lz => ({
             label: lz.label,
             kategorie: lz.kategorie,
-            status: student.lernzielStatus[lz.id] ?? 'not_reached',
+            status: pruefungBerichtStatus(student, pruefung, lz.id),
           })),
           kommentar: kommentar || undefined,
         }
@@ -153,7 +156,7 @@ export const BerichtPreviewModal = ({
                     onClick={onPrev}
                     disabled={!onPrev}
                     className="text-muted-foreground shrink-0"
-                    aria-label="Vorherige/r Schüler/in"
+                    aria-label="Vorherige*r Schüler*in"
                   >
                     <Icon name="chevron_left" size={16} />
                   </IconButton>
@@ -171,7 +174,7 @@ export const BerichtPreviewModal = ({
                     onClick={onNext}
                     disabled={!onNext}
                     className="text-muted-foreground shrink-0"
-                    aria-label="Nächste/r Schüler/in"
+                    aria-label="Nächste*r Schüler*in"
                   >
                     <Icon name="chevron_right" size={16} />
                   </IconButton>
