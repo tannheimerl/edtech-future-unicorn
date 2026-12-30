@@ -14,6 +14,12 @@ type AllData = Awaited<ReturnType<typeof fetchAllData>>
  * fehl, wird nichts umgestellt. Prüfungen werden zuletzt geschrieben — bricht
  * der Lauf vorher ab, zeigen sie noch auf die Vorlage und der nächste Start
  * wiederholt die Umstellung mit denselben (deterministischen) IDs.
+ *
+ * Schüler*innen (Versuche) vor dem Status: Der Vorlagen-Status ist bei
+ * Altdaten ohne Versuche die einzige Quelle der Bewertung. Er wird erst
+ * gelöscht, wenn die daraus erzeugten Versuche gespeichert sind — sonst wäre
+ * die Bewertung nach einem Abbruch an dieser Stelle bis zum übernächsten Start
+ * unsichtbar. Getestet mit jedem Abbruchpunkt: scripts/check-umstellung.ts.
  */
 const umstellen = async (data: AllData): Promise<AllData> => {
   const plan = planVorlagenUmstellung(data)
@@ -23,11 +29,11 @@ const umstellen = async (data: AllData): Promise<AllData> => {
   await backupDbBeside('vor-umstellung')
   for (const lk of writes.lernkontrollen) await dbSaveLernkontrolle(lk)
   for (const lz of writes.lernziele) await dbSaveLernziel(lz)
+  for (const s of writes.students) await dbSaveSchueler(s)
   for (const { schuelerId, lernzielId, status } of writes.status) {
     if (status) await dbSaveLernzielStatus(schuelerId, lernzielId, status)
     else await dbDeleteLernzielStatus(schuelerId, lernzielId)
   }
-  for (const s of writes.students) await dbSaveSchueler(s)
   for (const p of writes.pruefungen) await dbSavePruefung(p)
   return plan.data
 }

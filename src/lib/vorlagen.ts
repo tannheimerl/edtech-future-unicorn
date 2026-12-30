@@ -169,7 +169,14 @@ export const planVorlagenUmstellung = <T extends UmstellungsDaten>(input: T): Um
         if (mine.length === 0) return
         moved = true
         const rest = list.filter((v) => v.pruefungId !== p.id)
-        const target = [...(versuche[kopieLzId] ?? []), ...mine].sort(byDate)
+        // Nach einem abgebrochenen Lauf können die Versuche dieser Prüfung schon
+        // auf der Kopie liegen (Schüler*innen werden vor den Prüfungen
+        // geschrieben). Dann nicht noch einmal anhängen — `mine` stammt in
+        // diesem Fall aus dem noch nicht gelöschten Vorlagen-Status.
+        const kopieHatSie = (versuche[kopieLzId] ?? []).some((v) => v.pruefungId === p.id)
+        const target = kopieHatSie
+          ? versuche[kopieLzId]
+          : [...(versuche[kopieLzId] ?? []), ...mine].sort(byDate)
         versuche[kopieLzId] = target
         if (rest.length > 0) versuche[vorlageLzId] = rest
         else delete versuche[vorlageLzId]

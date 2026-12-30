@@ -37,12 +37,17 @@ export const pruefungBerichtStatus = (
     : student.lernzielStatus[lzId]
 
 /**
- * Altdaten (vor pruefungId): Versuche ohne pruefungId werden der ältesten
- * Prüfung der Klasse zugeordnet, die Lernziel und Schüler*in enthält — dort
- * sieht alles aus wie bisher, neuere Prüfungen derselben Vorlage sind leer.
- * Gab es nur einen Status ohne Versuche (frühe Versionen), wird daraus ein
- * Versuch dieser Prüfung, damit die Zelle nicht plötzlich leer erscheint.
- * Ohne passende Prüfung bleibt alles unverändert (zählt weiter für den Status).
+ * Altdaten (bis 0.2.9, Versuche ohne pruefungId): Damals zeigten alle
+ * Prüfungen der Klasse, die dasselbe Vorlagen-Lernziel enthalten (z. B. Test
+ * und Nachprüfung), dieselben Versuche. Damit jede davon nach dem Update genau
+ * das zeigt, was sie vorher gezeigt hat, bekommt jede dieser Prüfungen eine
+ * eigene, getaggte Kopie der ungetaggten Versuche — die Vorlagen-Umstellung
+ * verschiebt sie danach auf die Kopie der jeweiligen Prüfung. Gab es nur einen
+ * Status ohne Versuche (frühe Versionen), entsteht daraus je Prüfung ein
+ * Versuch, damit die Zelle nicht plötzlich leer erscheint. Ohne passende
+ * Prüfung bleibt alles unverändert (zählt weiter für den Status).
+ * Auf ein Kopie-Lernziel verweist immer genau eine Prüfung — dort gibt es
+ * nichts zu verdoppeln.
  * Läuft bei jedem Laden; persistiert wird beim nächsten Speichern der/des Schüler*in.
  */
 export const assignLegacyVersuche = (students: Schueler[], pruefungen: Pruefung[]): Schueler[] => {
@@ -54,17 +59,20 @@ export const assignLegacyVersuche = (students: Schueler[], pruefungen: Pruefung[
     const lernzielVersuche: Record<string, Versuch[]> = { ...versuche }
     for (const lzId of lzIds) {
       const list = versuche[lzId] ?? []
-      const needsTag = list.some((v) => !v.pruefungId)
+      const untagged = list.filter((v) => !v.pruefungId)
       const statusOnly = list.length === 0 && s.lernzielStatus[lzId] !== undefined
-      if (!needsTag && !statusOnly) continue
-      const owner = sorted.find(
+      if (untagged.length === 0 && !statusOnly) continue
+      const owners = sorted.filter(
         (p) => p.klasseId === s.klassId && p.lernzielIds.includes(lzId) && p.schuelerIds.includes(s.id)
       )
-      if (!owner) continue
+      if (owners.length === 0) continue
       changed = true
       lernzielVersuche[lzId] = statusOnly
-        ? [{ date: owner.datum, status: s.lernzielStatus[lzId], pruefungId: owner.id }]
-        : list.map((v) => (v.pruefungId ? v : { ...v, pruefungId: owner.id }))
+        ? owners.map((o) => ({ date: o.datum, status: s.lernzielStatus[lzId], pruefungId: o.id }))
+        : [
+            ...list.filter((v) => v.pruefungId),
+            ...owners.flatMap((o) => untagged.map((v) => ({ ...v, pruefungId: o.id }))),
+          ]
     }
     return changed ? { ...s, lernzielVersuche } : s
   })
