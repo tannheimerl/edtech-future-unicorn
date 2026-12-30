@@ -6,6 +6,10 @@ import { Icon } from "@/components/ui/Icon";
 import { openHilfe } from "@/lib/hilfe";
 import { cn } from "@/lib/utils";
 import type { WithClassName } from "@/types";
+import tauriConfig from "../../../src-tauri/tauri.conf.json";
+
+// Version der installierten App (gleiche Quelle wie das Release).
+const APP_VERSION = tauriConfig.version;
 
 const NAV_ITEMS = [
   { label: "Deine Klassen", href: "/klassen", icon: "school" },
@@ -37,6 +41,9 @@ export const Header = ({ siteName = "Lezio", className }: HeaderProps) => {
           className="flex items-center text-primary font-bold tracking-tight hover:opacity-80 transition-opacity"
         >
           <span className="text-3xl font-bold tracking-tight">{siteName}</span>
+          <span className="ml-2 self-end mb-1 text-xs font-medium text-muted-foreground">
+            v{APP_VERSION}
+          </span>
         </Link>
 
         <div />
