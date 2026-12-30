@@ -26,8 +26,7 @@ export function usePruefungenActions(
   )
 
   const createPruefung = useCallback(
-    (data: Omit<Pruefung, 'id' | 'createdAt'>): string => {
-      const id = crypto.randomUUID()
+    ({ id = crypto.randomUUID(), ...data }: Omit<Pruefung, 'id' | 'createdAt'> & { id?: string }): string => {
       const newP: Pruefung = { ...data, id, createdAt: new Date().toISOString() }
       setPruefungen((prev) => [...prev, newP])
       dbSavePruefung(newP).catch(notifyDbError)

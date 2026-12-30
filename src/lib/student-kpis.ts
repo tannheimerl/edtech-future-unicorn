@@ -1,5 +1,10 @@
-import type { Schueler, Lernkontrolle, Lernziel, Fach } from '@/types/domain'
+import type { Schueler, Lernkontrolle, Lernziel, Fach, Pruefung } from '@/types/domain'
 import { sv, weightedPct } from '@/lib/utils'
+import { pruefungStatus } from '@/lib/versuche'
+
+// Hinweis: Die Prozent-Funktionen hier (computeStudentKpis, adjustedLZScore, …)
+// stammen aus der alten Analytics-Ansicht und zählen leere Felder als 0. Die
+// Statistik rechnet über lib/statistik (ausstehend zählt dort nicht mit).
 
 /** Fortschritt über die Basis-Kompetenzen (0–100, ungerundet). */
 export const competencyPct = (student: Schueler, comps: { id: string }[]): number => {
@@ -26,13 +31,15 @@ export const isLZSkipped = (lz: Lernziel, student: Schueler, lernkontrollen: Ler
  * einer reinen RILZ-Lernkontrolle) haben einen Status.
  */
 export const isPruefungStudentBewertet = (
-  lernzielIds: string[], student: Schueler, lernziele: Lernziel[], lernkontrollen: Lernkontrolle[], nurRilz: boolean,
+  pruefung: Pick<Pruefung, 'id' | 'lernzielIds' | 'nurRilz'>, student: Schueler, lernziele: Lernziel[], lernkontrollen: Lernkontrolle[],
 ): boolean => {
-  const applicable = lernzielIds.filter((lzId) => {
+  const applicable = pruefung.lernzielIds.filter((lzId) => {
     const lz = lernziele.find((l) => l.id === lzId)
-    return !(lz && !nurRilz && isLZSkipped(lz, student, lernkontrollen))
+    return !(lz && !pruefung.nurRilz && isLZSkipped(lz, student, lernkontrollen))
   })
-  return applicable.every((lzId) => student.lernzielStatus[lzId] !== undefined)
+  // Nur Versuche dieser Prüfung zählen — Bewertungen anderer Prüfungen mit
+  // denselben Lernzielen (gleiche Vorlage) machen sie nicht "bewertet".
+  return applicable.every((lzId) => pruefungStatus(student, pruefung.id, lzId) !== undefined)
 }
 
 /**

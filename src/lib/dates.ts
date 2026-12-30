@@ -18,3 +18,24 @@ export const todayISO = (): string => {
 export const formatDateCH = (isoDate: string, options?: Intl.DateTimeFormatOptions): string => {
   return new Date(isoDate + 'T00:00:00').toLocaleDateString('de-CH', options)
 }
+
+/**
+ * Tage von heute bis `isoDate` (negativ = vergangen, 0 = heute).
+ * Rechnet über UTC-Mitternacht beider Kalendertage, damit Sommerzeit-
+ * Wechsel (23/25-Stunden-Tage) das Ergebnis nicht verschieben.
+ */
+export const daysUntil = (isoDate: string, today: string = todayISO()): number => {
+  const toUtc = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number)
+    return Date.UTC(y, m - 1, d)
+  }
+  return Math.round((toUtc(isoDate) - toUtc(today)) / 86_400_000)
+}
+
+/** Relative Tagesangabe: "heute", "morgen", "gestern", "in 3 Tagen", "vor 5 Tagen". */
+export const formatRelativeDays = (days: number): string => {
+  if (days === 0) return 'heute'
+  if (days === 1) return 'morgen'
+  if (days === -1) return 'gestern'
+  return days > 0 ? `in ${days} Tagen` : `vor ${-days} Tagen`
+}

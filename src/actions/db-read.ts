@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { getDrizzle } from '@/lib/drizzle/client'
 import * as schema from '@/lib/drizzle/schema'
 import type {
@@ -6,6 +7,7 @@ import type {
   Pruefung, PruefungErgebnis, VersuchSnapshot, Status, BerichtIcons,
 } from '@/types/domain'
 import { DEFAULT_BERICHT_ICONS } from '@/types/domain'
+import { assignLegacyVersuche } from '@/lib/versuche'
 
 const parseArr = <T>(v: unknown): T[] => {
   if (v == null) return []
@@ -30,7 +32,9 @@ export const fetchAllData = async () => {
   ] = await Promise.all([
     db.select().from(schema.dimFaecher),
     db.select().from(schema.dimLernkontrollen),
-    db.select().from(schema.dimLernziele),
+    // Anlage-Reihenfolge (rowid) = Reihenfolge der Vorlage; alle Ansichten
+    // leiten ihre Lernziel-Reihenfolge daraus ab (siehe pruefungLernziele).
+    db.select().from(schema.dimLernziele).orderBy(sql`rowid`),
     db.select().from(schema.dimLehrpersonen),
     db.select().from(schema.dimKlassen),
     db.select().from(schema.bridgeLpZuweisungen),
@@ -142,5 +146,5 @@ export const fetchAllData = async () => {
     createdAt: e.createdAt as string,
   }))
 
-  return { faecher, lernkontrollen, lernziele, lehrpersonen, classes, students, kommentare, lernkontrolleKommentare, pruefungen, pruefungErgebnisse, berichtIcons }
+  return { faecher, lernkontrollen, lernziele, lehrpersonen, classes, students: assignLegacyVersuche(students, pruefungen), kommentare, lernkontrolleKommentare, pruefungen, pruefungErgebnisse, berichtIcons }
 }

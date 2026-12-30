@@ -9,6 +9,7 @@ import {
   dbSaveLernzielStatus, dbDeleteLernzielStatus,
 } from '@/actions/db-write'
 import { notifyDbError } from '@/lib/toast'
+import { versucheForPruefung, mergePruefungVersuche, lastStatus as lastVersuchStatus } from '@/lib/versuche'
 
 export function useSchuelerActions(
   students: Schueler[],
@@ -111,19 +112,23 @@ export function useSchuelerActions(
     [setStudents]
   )
 
-  // Ersetzt die komplette Versuchs-Historie eines Lernziels und hält
-  // lernzielStatus (der "offizielle" Stand für Analytics/Berichte) auf den
-  // Status des letzten Versuchs synchron.
-  const setLernzielVersuche = useCallback(
-    (studentId: string, lernzielId: string, versuche: Versuch[]) => {
+  // Ersetzt die Versuche eines Lernziels innerhalb einer Prüfung (die anderer
+  // Prüfungen bleiben stehen) und hält lernzielStatus (der "offizielle" Stand
+  // für Analytics/Berichte) auf dem Status des letzten Versuchs insgesamt.
+  const setPruefungVersuche = useCallback(
+    (studentId: string, pruefungId: string, lernzielId: string, versuche: Versuch[]) => {
       setStudents((prev) =>
         prev.map((s) => {
           if (s.id !== studentId) return s
+          const existing = s.lernzielVersuche?.[lernzielId]
+          // Nichts zu löschen → kein Write (sonst ginge ein Status ohne Versuche verloren).
+          if (versuche.length === 0 && versucheForPruefung(existing, pruefungId).length === 0) return s
+          const merged = mergePruefungVersuche(existing, pruefungId, versuche)
           const updated: Schueler = {
             ...s,
-            lernzielVersuche: { ...s.lernzielVersuche, [lernzielId]: versuche },
+            lernzielVersuche: { ...s.lernzielVersuche, [lernzielId]: merged },
           }
-          const lastStatus = versuche[versuche.length - 1]?.status
+          const lastStatus = lastVersuchStatus(merged)
           if (lastStatus === undefined) {
             const { [lernzielId]: _, ...rest } = updated.lernzielStatus
             updated.lernzielStatus = rest
@@ -150,6 +155,6 @@ export function useSchuelerActions(
     setRilzFach,
     setBvsa,
     updateLernzielStatus,
-    setLernzielVersuche,
+    setPruefungVersuche,
   }
 }

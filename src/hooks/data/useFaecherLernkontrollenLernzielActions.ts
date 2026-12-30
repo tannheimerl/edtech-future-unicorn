@@ -12,6 +12,7 @@ import { notifyDbError } from '@/lib/toast'
 import { findExactFachMatch } from '@/lib/fachMatch'
 import { parseLezio } from '@/lib/lezioImport'
 import { saveBlobToDisk } from '@/lib/tauriFile'
+import { buildVorlageKopie, isVorlage } from '@/lib/vorlagen'
 
 const LEZIO_FILTERS = [{ name: 'Lezio-Vorlage', extensions: ['lezio'] }]
 const ZIP_FILTERS = [{ name: 'ZIP-Archiv', extensions: ['zip'] }]
@@ -25,6 +26,14 @@ export function useFaecherLernkontrollenLernzielActions(
   setLernziele: Dispatch<SetStateAction<Lernziel[]>>,
   reloadData: () => Promise<void>,
 ) {
+  // A failed insert leaves a row in state that never reached SQLite (e.g. a
+  // Lernziel whose Lernkontrolle insert failed). Resync so the UI doesn't show
+  // data that will be gone after a restart — and can't be picked for a Prüfung.
+  const onCreateError = useCallback((err: unknown) => {
+    notifyDbError(err)
+    reloadData()
+  }, [reloadData])
+
   const getLernzieleForLernkontrolle = useCallback(
     (lernkontrolleId: string) =>
       lernziele
@@ -88,9 +97,9 @@ export function useFaecherLernkontrollenLernzielActions(
     const id = crypto.randomUUID()
     const newLernkontrolle: Lernkontrolle = { id, fachId, name, typ, stufe, standardLernkontrolleId }
     setLernkontrollen((prev) => [...prev, newLernkontrolle])
-    dbSaveLernkontrolle(newLernkontrolle).catch(notifyDbError)
+    dbSaveLernkontrolle(newLernkontrolle).catch(onCreateError)
     return id
-  }, [setLernkontrollen])
+  }, [setLernkontrollen, onCreateError])
 
   const updateLernkontrolle = useCallback((id: string, patch: Partial<Pick<Lernkontrolle, 'name' | 'fachId' | 'faelligAm' | 'typ' | 'standardLernkontrolleId' | 'stufe'>>) => {
     setLernkontrollen((prev) => prev.map((t) => {
@@ -113,9 +122,9 @@ export function useFaecherLernkontrollenLernzielActions(
   const createLernziel = useCallback((lernkontrolleId: string, label: string, kategorie: LernzielKategorie, id?: string) => {
     const newLZ: Lernziel = { id: id ?? crypto.randomUUID(), lernkontrolleId, kategorie, label }
     setLernziele((prev) => [...prev, newLZ])
-    dbSaveLernziel(newLZ).catch(notifyDbError)
+    dbSaveLernziel(newLZ).catch(onCreateError)
     return newLZ.id
-  }, [setLernziele])
+  }, [setLernziele, onCreateError])
 
   const updateLernziel = useCallback((id: string, patch: Partial<Pick<Lernziel, 'label' | 'kategorie'>>) => {
     setLernziele((prev) => prev.map((l) => {
@@ -157,7 +166,7 @@ export function useFaecherLernkontrollenLernzielActions(
     if (!fach) return
     const JSZip = (await import('jszip')).default
     const zip = new JSZip()
-    const fachLernkontrollen = lernkontrollen.filter((t) => t.fachId === fachId)
+    const fachLernkontrollen = lernkontrollen.filter((t) => t.fachId === fachId && isVorlage(t))
     for (const lernkontrolle of fachLernkontrollen) {
       const exportLZ: LezioExportLernziel[] = lernziele
         .filter((l) => l.lernkontrolleId === lernkontrolle.id)
@@ -177,6 +186,22 @@ export function useFaecherLernkontrollenLernzielActions(
     await saveBlobToDisk(blob, `${fach.name}.zip`, ZIP_FILTERS)
   }, [lernkontrollen, faecher, lernziele])
 
+  // Kopiert eine Vorlage samt Lernzielen als eigenständige Lernkontrolle einer
+  // Prüfung (siehe lib/vorlagen). Gibt Vorlagen-LZ-ID → Kopie-LZ-ID zurück.
+  const copyVorlageForPruefung = useCallback((vorlageId: string, pruefungId: string): Map<string, string> => {
+    const vorlage = lernkontrollen.find((t) => t.id === vorlageId)
+    if (!vorlage) return new Map()
+    const kopie = buildVorlageKopie(
+      vorlage, lernziele.filter((l) => l.lernkontrolleId === vorlageId), pruefungId,
+      () => crypto.randomUUID(),
+    )
+    setLernkontrollen((prev) => [...prev, kopie.lernkontrolle])
+    setLernziele((prev) => [...prev, ...kopie.lernziele])
+    dbSaveLernkontrolle(kopie.lernkontrolle).catch(onCreateError)
+    for (const lz of kopie.lernziele) dbSaveLernziel(lz).catch(onCreateError)
+    return kopie.idMap
+  }, [lernkontrollen, lernziele, setLernkontrollen, setLernziele, onCreateError])
+
   // Legt aus bereits geparsten Importdaten eine Lernkontrolle + Lernziele unter dem aufgelösten Fach an.
   // Kein Matching – die fachId muss vom Aufrufer aufgelöst sein (Einzel- und Batch-Import).
   const importLernkontrolleData = useCallback((data: LezioExport, fachId: string): string => {
@@ -187,7 +212,7 @@ export function useFaecherLernkontrollenLernzielActions(
       stufe: data.lernkontrolle.stufe ?? [],
     }
     setLernkontrollen((prev) => [...prev, newLernkontrolle])
-    dbSaveLernkontrolle(newLernkontrolle).catch(notifyDbError)
+    dbSaveLernkontrolle(newLernkontrolle).catch(onCreateError)
 
     if (Array.isArray(data.lernziele) && data.lernziele.length > 0) {
       const newLZ: Lernziel[] = data.lernziele.map((lz) => ({
@@ -196,10 +221,10 @@ export function useFaecherLernkontrollenLernzielActions(
         ...(lz.beschreibung ? { beschreibung: lz.beschreibung } : {}),
       }))
       setLernziele((prev) => [...prev, ...newLZ])
-      for (const lz of newLZ) dbSaveLernziel(lz).catch(notifyDbError)
+      for (const lz of newLZ) dbSaveLernziel(lz).catch(onCreateError)
     }
     return lernkontrolleId
-  }, [setLernkontrollen, setLernziele])
+  }, [setLernkontrollen, setLernziele, onCreateError])
 
   const importLernkontrolle = useCallback(async (file: File, targetFachId?: string): Promise<void> => {
     const data = parseLezio(await file.text())
@@ -228,6 +253,7 @@ export function useFaecherLernkontrollenLernzielActions(
     createLernziel,
     updateLernziel,
     deleteLernziel,
+    copyVorlageForPruefung,
     exportLernkontrolle,
     exportFach,
     importLernkontrolle,

@@ -17,6 +17,7 @@ import { SortMenu } from "@/components/shared/SortMenu";
 import { LernkontrolleLZSection } from "@/components/lernziele/LernkontrolleLZSection";
 import { LernkontrolleEditModal } from "@/components/lernziele/LernkontrolleEditModal";
 import { cn, getFachColor } from "@/lib/utils";
+import { isVorlage } from "@/lib/vorlagen";
 import { useLezioImport } from "@/hooks/useLezioImport";
 import { LezioImportModal } from "@/components/shared/LezioImportModal";
 import type { Lernkontrolle } from "@/types/domain";
@@ -55,7 +56,7 @@ const compareLernkontrollen = (
 const LernzielePage = () => {
   const {
     faecher,
-    lernkontrollen,
+    lernkontrollen: alleLernkontrollen,
     createFach,
     updateFach,
     exportLernkontrolle,
@@ -65,6 +66,8 @@ const LernzielePage = () => {
     loadError,
     reloadData,
   } = useData();
+  // Nur Vorlagen — die Kopien in den Klassen gehören zu ihrer Lernkontrolle.
+  const lernkontrollen = alleLernkontrollen.filter(isVorlage);
 
   const [kolonnenFilter, setKolonnenFilter] = useState<Record<string, string>>(
     {},
@@ -620,7 +623,7 @@ const LernzielePage = () => {
           if (!o) setDeleteLernkontrolleId(null);
         }}
         title="Lernkontrolle löschen"
-        description="Soll diese Lernkontrolle und alle zugehörigen Lernziele wirklich dauerhaft gelöscht werden?"
+        description="Soll diese Vorlage und alle zugehörigen Lernziele wirklich dauerhaft gelöscht werden? Bereits angelegte Lernkontrollen in den Klassen bleiben samt Beurteilungen erhalten."
         confirmLabel="Löschen"
         requireTyping={false}
         onConfirm={() => {

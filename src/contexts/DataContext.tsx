@@ -20,6 +20,10 @@ import type {
 } from '@/types/domain'
 import { SEED_COMPETENCIES, DEFAULT_BERICHT_ICONS } from '@/types/domain'
 import { fetchAllData } from '@/actions/db-read'
+import { waitForPendingWrites } from '@/lib/drizzle/client'
+import { runVorlagenUmstellung } from '@/actions/vorlagen-umstellung'
+import { kopienDerPruefung } from '@/lib/vorlagen'
+import { toast } from '@/lib/toast'
 import { useKlassenActions } from '@/hooks/data/useKlassenActions'
 import { useSchuelerActions } from '@/hooks/data/useSchuelerActions'
 import { useKommentareActions } from '@/hooks/data/useKommentareActions'
@@ -78,7 +82,15 @@ export const DataProvider = ({ children }: { children: React.ReactNode }) => {
   // Reload all data from SQLite into context state. Used on mount and to
   // resync the optimistic UI with the DB after a failed write.
   const reloadData = useCallback(() => {
-    return fetchAllData()
+    return waitForPendingWrites()
+      .then(fetchAllData)
+      // Schlägt die Umstellung fehl, mit den unveränderten Daten weiterarbeiten —
+      // Prüfungen werden zuletzt umgeschrieben, der nächste Start versucht es erneut.
+      .then((data) => runVorlagenUmstellung(data).catch((err) => {
+        console.error('Vorlagen-Umstellung fehlgeschlagen:', err)
+        toast.error('Lernkontrollen konnten nicht von den Vorlagen gelöst werden. Beim nächsten Start wird es erneut versucht.')
+        return data
+      }))
       .then((data) => {
         setFaecher(data.faecher)
         setLernkontrollen(data.lernkontrollen)
@@ -111,6 +123,13 @@ export const DataProvider = ({ children }: { children: React.ReactNode }) => {
     faecher, setFaecher, lernkontrollen, setLernkontrollen, lernziele, setLernziele, reloadData
   )
   const pruefungenActions = usePruefungenActions(pruefungen, setPruefungen, pruefungErgebnisse, setPruefungErgebnisse, setStudents)
+  const { deleteLernkontrolle } = faecherLernkontrollenLernzielActions
+  const { deletePruefung: deletePruefungOnly } = pruefungenActions
+  // Die Vorlagen-Kopie gehört genau dieser Prüfung — sie verschwindet mit ihr.
+  const deletePruefung = useCallback((id: string) => {
+    deletePruefungOnly(id)
+    for (const lk of kopienDerPruefung(lernkontrollen, id)) deleteLernkontrolle(lk.id)
+  }, [deletePruefungOnly, deleteLernkontrolle, lernkontrollen])
   const einstellungenActions = useEinstellungenActions(setBerichtIcons)
 
   return (
@@ -136,6 +155,7 @@ export const DataProvider = ({ children }: { children: React.ReactNode }) => {
         ...kommentareActions,
         ...faecherLernkontrollenLernzielActions,
         ...pruefungenActions,
+        deletePruefung,
         ...einstellungenActions,
       }}
     >
