@@ -9,13 +9,17 @@ import { cn, statusAvgPct, scoreChipClasses } from "@/lib/utils";
 import { formatDateCH } from "@/lib/dates";
 import { Badge } from "@/components/ui/badge";
 import { isPruefungStudentBewertet } from "@/lib/student-kpis";
+import { pruefungStatus } from "@/lib/versuche";
+import { pruefungLernziele } from "@/lib/pruefungen";
 
 type Props = {
   pruefungId: string;
   klassId: string;
+  /** Zeile hervorheben und hinscrollen (Sprung aus dem Abschliessen-Dialog). */
+  fokusSchuelerId?: string | null;
 };
 
-export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
+export const BeurteilungGrid = ({ pruefungId, klassId, fokusSchuelerId }: Props) => {
   const {
     pruefungen,
     getPruefungErgebnisse,
@@ -23,7 +27,7 @@ export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
     lernziele,
     lernkontrollen,
     faecher,
-    setLernzielVersuche,
+    setPruefungVersuche,
     upsertPruefungErgebnis,
   } = useData();
 
@@ -39,29 +43,18 @@ export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
   );
 
   const pruefungFachId = pruefung?.fachId ?? "";
-  const nurRilz = pruefung?.nurRilz ?? false;
   // Teilnehmer werden beim Erstellen explizit gewählt (Schritt 2 des Modals).
   const teilnehmerIds = new Set(pruefung?.schuelerIds ?? []);
   const mainStudents = allStudents.filter((s) => teilnehmerIds.has(s.id));
 
-  // Build LZ groups from pruefung.lernzielIds → grouped by Thema → split G/A
+  // LZ-Gruppen in Vorlagen-Reihenfolge (pruefungLernziele) → nach Thema → G/A
   const lzGroups = (() => {
     if (!pruefung) return [];
-    // collect unique lernkontrolle ids in order
-    const themaOrder: string[] = [];
-    for (const lzId of pruefung.lernzielIds) {
-      const lz = lernziele.find((l) => l.id === lzId);
-      if (lz && !themaOrder.includes(lz.lernkontrolleId))
-        themaOrder.push(lz.lernkontrolleId);
-    }
+    const ordered = pruefungLernziele(pruefung, lernziele);
+    const themaOrder = [...new Set(ordered.map((lz) => lz.lernkontrolleId))];
     return themaOrder.map((themaId) => {
       const thema = lernkontrollen.find((t) => t.id === themaId)!;
-      const lzsForThema = pruefung.lernzielIds
-        .map((id) => lernziele.find((l) => l.id === id))
-        .filter(
-          (l): l is NonNullable<typeof l> =>
-            l != null && l.lernkontrolleId === themaId,
-        );
+      const lzsForThema = ordered.filter((l) => l.lernkontrolleId === themaId);
       return {
         thema,
         grundlegend: lzsForThema.filter((l) => l.kategorie === "grundlegend"),
@@ -72,7 +65,12 @@ export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
     });
   })();
 
-  const allLzIds = pruefung?.lernzielIds ?? [];
+  // Nur Lernziele, die es gibt (= Spalten des Grids) — verwaiste IDs aus Altdaten zählen nicht.
+  const allLzIds = lzGroups.flatMap((g) => [...g.grundlegend, ...g.anspruchsvoll]).map((lz) => lz.id);
+  const hasG = lzGroups.some((g) => g.grundlegend.length > 0);
+  const hasA = lzGroups.some((g) => g.anspruchsvoll.length > 0);
+  // Linker Rand der A-%-Spalte: kräftig, wenn sie die erste %-Spalte ist.
+  const aPctBorder = hasG ? "border-border/40" : "border-border";
 
   useEffect(() => {
     if (tableScrollRef.current)
@@ -87,7 +85,7 @@ export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
   const nichtTeilnehmend = allStudents.length - mainStudents.length;
 
   const bewertet = mainStudents.filter((s) =>
-    isPruefungStudentBewertet(pruefung.lernzielIds, s, lernziele, lernkontrollen, nurRilz),
+    isPruefungStudentBewertet(pruefung, s, lernziele, lernkontrollen),
   ).length;
 
   return (
@@ -108,13 +106,17 @@ export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
         <div className="flex justify-end gap-3">
           {(
             [
-              ["bg-status-reached", "Erreicht"],
-              ["bg-status-partial", "Teilweise"],
+              ["bg-status-none-soft", "Beurteilung ausstehend durch LP"],
+              [
+                "bg-status-skipped-soft border border-status-skipped",
+                "Nicht bearbeitet",
+              ],
               [
                 "bg-status-not-reached-soft border border-status-not-reached",
                 "Nicht erreicht",
               ],
-              ["bg-status-none-soft", "Nicht bearbeitet / Nicht bewertet"],
+              ["bg-status-partial", "Teilweise"],
+              ["bg-status-reached", "Erreicht"],
             ] as const
           ).map(([cls, label]) => (
             <span
@@ -177,8 +179,9 @@ export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
                       </th>
                     );
                   })}
-                  {/* % + Kommentar */}
-                  <th className="sticky z-10 bg-card border-l border-border" />
+                  {/* G-% / A-% + Kommentar */}
+                  {hasG && <th className="bg-card border-l border-border" />}
+                  {hasA && <th className={cn("bg-card border-l", aPctBorder)} />}
                   <th className="bg-card border-l border-border/40" />
                 </tr>
               )}
@@ -245,12 +248,35 @@ export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
                   );
                 })}
 
-                <th
-                  className="sticky z-10 bg-card px-2 text-center text-xs font-semibold text-muted-foreground w-12 min-w-12 border-l border-border"
-                  style={{ verticalAlign: "bottom", paddingBottom: 6 }}
-                >
-                  %
-                </th>
+                {hasG && (
+                  <th
+                    className="bg-card px-2 text-center text-xs font-semibold text-muted-foreground w-12 min-w-12 border-l border-border"
+                    style={{ verticalAlign: "bottom", paddingBottom: 6 }}
+                  >
+                    <div className="flex flex-col items-center gap-0.5">
+                      <Badge variant="grundlegend" size="sm" className="w-fit">
+                        G
+                      </Badge>
+                      %
+                    </div>
+                  </th>
+                )}
+                {hasA && (
+                  <th
+                    className={cn(
+                      "bg-card px-2 text-center text-xs font-semibold text-muted-foreground w-12 min-w-12 border-l",
+                      aPctBorder,
+                    )}
+                    style={{ verticalAlign: "bottom", paddingBottom: 6 }}
+                  >
+                    <div className="flex flex-col items-center gap-0.5">
+                      <Badge variant="anspruchsvoll" size="sm" className="w-fit">
+                        A
+                      </Badge>
+                      %
+                    </div>
+                  </th>
+                )}
 
                 <th
                   className="bg-card px-2 py-2 text-left text-xs font-semibold text-muted-foreground border-l border-border/40 whitespace-nowrap"
@@ -268,14 +294,14 @@ export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
                   student={student}
                   pruefungId={pruefungId}
                   lzGroups={lzGroups}
-                  allLzIds={allLzIds}
                   ergebnis={ergebnisse.find((e) => e.schuelerId === student.id)}
                   rowIdx={rowIdx}
-                  rilzFachIds={nurRilz ? [] : (student.rilzFachIds ?? [])}
-                  pruefungFachId={pruefungFachId}
                   locked={locked}
+                  fokus={student.id === fokusSchuelerId}
                   onUpsert={upsertPruefungErgebnis}
-                  onSetVersuche={setLernzielVersuche}
+                  onSetVersuche={(studentId, lzId, versuche) =>
+                    setPruefungVersuche(studentId, pruefungId, lzId, versuche)
+                  }
                 />
               ))}
             </tbody>
@@ -293,9 +319,10 @@ export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
                       {[...group.grundlegend, ...group.anspruchsvoll].map(
                         (lz, lzIdx) => {
                           const pct = statusAvgPct(
-                            mainStudents.map((s) => s.lernzielStatus[lz.id]),
+                            mainStudents.map((s) => pruefungStatus(s, pruefungId, lz.id)),
                           );
-                          const color = scoreChipClasses(pct);
+                          const color =
+                            pct == null ? "text-muted-foreground" : scoreChipClasses(pct);
                           const isAEnd =
                             lz.kategorie === "anspruchsvoll" &&
                             !isLastGroup &&
@@ -323,7 +350,7 @@ export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
                                   color,
                                 )}
                               >
-                                {pct}%
+                                {pct == null ? "–" : `${pct}%`}
                               </span>
                             </td>
                           );
@@ -332,7 +359,8 @@ export const BeurteilungGrid = ({ pruefungId, klassId }: Props) => {
                     </React.Fragment>
                   );
                 })}
-                <td className="sticky z-10 bg-card border-l border-border" />
+                {hasG && <td className="bg-card border-l border-border" />}
+                {hasA && <td className={cn("bg-card border-l", aPctBorder)} />}
                 <td className="border-l border-border/40" />
               </tr>
             </tfoot>

@@ -108,7 +108,7 @@ export const FilterDropdown = ({
         <PopoverContent
           className={cn("p-1.5 w-52", popoverClassName)}
           align="start"
-          side="bottom"
+          dropdown
         >
           {showSearch && (
             <div className="px-1 pb-1.5">
@@ -121,7 +121,7 @@ export const FilterDropdown = ({
               />
             </div>
           )}
-          <div className="flex flex-col gap-0.5 max-h-60 overflow-y-auto">
+          <div className="flex min-h-0 flex-col gap-0.5 max-h-60 overflow-y-auto">
             {filtered.map((opt, i) => (
               <Fragment key={opt.value || "__all__"}>
                 <button

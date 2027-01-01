@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/shared/Modal";
 import { ModalRow } from "@/components/shared/ModalRow";
+import { ModalOptionList } from "@/components/shared/ModalOptionList";
 import { SearchBar } from "@/components/shared/SearchBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Select } from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -22,6 +22,8 @@ import {
 import { useData } from "@/contexts/DataContext";
 import { cn, fullName } from "@/lib/utils";
 import { todayISO } from "@/lib/dates";
+import { isVorlage, kopienDerPruefung } from "@/lib/vorlagen";
+import { pruefungLernziele } from "@/lib/pruefungen";
 import type { Pruefung, PruefungTyp } from "@/types/domain";
 import { PRUEFUNG_TYP_GRUPPEN } from "@/types/domain";
 
@@ -46,10 +48,11 @@ export const PruefungErstellenModal = ({
     lernkontrollen: themen,
     lernziele,
     createPruefung,
+    copyVorlageForPruefung,
     updatePruefung,
     deletePruefungErgebnis,
     getPruefungErgebnisse,
-    setLernzielVersuche,
+    setPruefungVersuche,
     getStudentsForClass,
   } = useData();
 
@@ -83,13 +86,19 @@ export const PruefungErstellenModal = ({
     new Set(),
   );
 
+  const vorlagen = themen.filter(isVorlage);
   const availableFaecher = faecher.filter((f) =>
-    themen.some((t) => t.fachId === f.id && t.typ !== "rilz"),
+    vorlagen.some((t) => t.fachId === f.id && t.typ !== "rilz"),
   );
 
-  const filteredThemen = themen.filter(
-    (t) => t.fachId === fachId && (nurRilz ? true : t.typ !== "rilz"),
-  );
+  // Neu: Vorlagen des Fachs (werden beim Erstellen kopiert). Bearbeiten: die
+  // eigene Kopie der Lernkontrolle — bei noch nicht umgestellten Altdaten die
+  // Vorlagen, auf die sie zeigt (die Auswahl ist im Bearbeiten-Modus gesperrt).
+  const filteredThemen = editPruefung
+    ? themen.filter((t) => selectedThemaIds.has(t.id))
+    : vorlagen.filter(
+        (t) => t.fachId === fachId && (nurRilz ? true : t.typ !== "rilz"),
+      );
 
   const klassenSchueler = getStudentsForClass(klassId)
     .slice()
@@ -125,6 +134,10 @@ export const PruefungErstellenModal = ({
       lernziele: lernziele.filter((l) => l.lernkontrolleId === t.id),
     }))
     .filter((t) => t.lernziele.length > 0);
+  const totalLzCount = themenWithLz.reduce(
+    (sum, t) => sum + t.lernziele.length,
+    0,
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -138,11 +151,12 @@ export const PruefungErstellenModal = ({
       setDatum(editPruefung.datum);
       setFachId(editPruefung.fachId);
       setNurRilz(editPruefung.nurRilz);
-      const themaIds = new Set(
-        editPruefung.lernzielIds
+      const themaIds = new Set([
+        ...editPruefung.lernzielIds
           .map((id) => lernziele.find((l) => l.id === id)?.lernkontrolleId)
           .filter((id): id is string => !!id),
-      );
+        ...kopienDerPruefung(themen, editPruefung.id).map((t) => t.id),
+      ]);
       setSelectedThemaIds(themaIds);
       setSelectedLzIds(new Set(editPruefung.lernzielIds));
       setChosenSchuelerIds(new Set(editPruefung.schuelerIds));
@@ -189,6 +203,12 @@ export const PruefungErstellenModal = ({
         n.add(themaId);
         return n;
       });
+      // Alle Lernziele der Lernkontrolle vorauswählen — abwählen bleibt möglich.
+      setSelectedLzIds((prev) => {
+        const n = new Set(prev);
+        lzIdsForThema.forEach((id) => n.add(id));
+        return n;
+      });
       const thema = filteredThemen.find((t) => t.id === themaId);
       if (thema && name.trim().length === 0) {
         setName(thema.name);
@@ -232,19 +252,40 @@ export const PruefungErstellenModal = ({
     });
   };
 
+  // Datum ist Pflicht: ohne Datum zeigt die Liste „Invalid Date“ und die
+  // Einordnung (zu beurteilen / geplant) stimmt nicht.
   const canProceedStep1 =
-    name.trim().length > 0 && !!fachId && selectedLzIds.size > 0;
+    name.trim().length > 0 && !!fachId && !!datum && selectedLzIds.size > 0;
   const canSubmit = selectedSchuelerIds.size > 0;
 
+  // Auswahl in Vorlagen-Reihenfolge statt Klick-Reihenfolge speichern.
+  const orderedSelectedLzIds = () =>
+    pruefungLernziele({ lernzielIds: [...selectedLzIds] }, lernziele).map(
+      (lz) => lz.id,
+    );
+
   const handleCreate = () => {
-    const id = createPruefung({
+    // Jede gewählte Vorlage wird für diese Lernkontrolle kopiert — sie bewertet
+    // nur noch die Kopie, Änderungen an der Vorlage wirken nicht mehr darauf.
+    const id = crypto.randomUUID();
+    const idMap = new Map<string, string>();
+    for (const { thema } of themenWithLz) {
+      copyVorlageForPruefung(thema.id, id).forEach((kopieId, vorlageLzId) =>
+        idMap.set(vorlageLzId, kopieId),
+      );
+    }
+    createPruefung({
+      id,
       klasseId: klassId,
       fachId,
       name: name.trim(),
       typ,
       status: "laufend",
       datum,
-      lernzielIds: Array.from(selectedLzIds),
+      lernzielIds: orderedSelectedLzIds().flatMap((lzId) => {
+        const kopieId = idMap.get(lzId);
+        return kopieId ? [kopieId] : [];
+      }),
       nurRilz,
       schuelerIds: Array.from(selectedSchuelerIds),
     });
@@ -266,14 +307,14 @@ export const PruefungErstellenModal = ({
       );
       if (ergebnis) deletePruefungErgebnis(ergebnis.id);
       for (const lzId of editPruefung.lernzielIds) {
-        setLernzielVersuche(studentId, lzId, []);
+        setPruefungVersuche(studentId, editPruefung.id, lzId, []);
       }
     }
     updatePruefung(editPruefung.id, {
       name: name.trim(),
       typ,
       datum,
-      lernzielIds: Array.from(selectedLzIds),
+      lernzielIds: orderedSelectedLzIds(),
       schuelerIds: Array.from(selectedSchuelerIds),
     });
     onOpenChange(false);
@@ -324,132 +365,39 @@ export const PruefungErstellenModal = ({
           <div className="grid gap-1.5">
             <ModalRow
               label="Fach"
+              autoFocus={!isEdit}
               displayValue={faecher.find((f) => f.id === fachId)?.name}
-              placeholder="auswählen (Pflichtfeld)"
+              placeholder="Fach auswählen"
               open={openRowId === "fach"}
               onOpenChange={(v) => setOpenRowId(v ? "fach" : null)}
               disabled={isEdit}
             >
-              <div className="flex flex-col gap-0.5 max-h-52 overflow-y-auto">
-                {availableFaecher.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => {
-                      handleFachChange(f.id);
-                      setOpenRowId(null);
-                    }}
-                    className={cn(
-                      "flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-colors text-left",
-                      f.id === fachId
-                        ? "bg-primary/10 text-primary font-medium"
-                        : "hover:bg-muted/60 text-foreground",
-                    )}
-                  >
-                    {f.id === fachId ? (
-                      <Icon name="check" size={16} className="shrink-0" />
-                    ) : (
-                      <span className="size-3 shrink-0" />
-                    )}
-                    {f.name}
-                  </button>
-                ))}
-              </div>
+              <ModalOptionList
+                options={availableFaecher.map((f) => ({
+                  value: f.id,
+                  label: f.name,
+                }))}
+                current={fachId}
+                onSelect={(id) => {
+                  handleFachChange(id);
+                  setOpenRowId(null);
+                }}
+              />
             </ModalRow>
           </div>
 
-          {fachId && filteredThemen.length > 0 && (
+          {/* Beim Bearbeiten sichtbar, aber gesperrt — wie Fach und Vorlage. */}
             <div className="grid gap-1.5">
-              <ModalRow
-                label="Lernkontrolle"
-                displayValue={
-                  selectedThemaIds.size > 0
-                    ? filteredThemen
-                        .filter((t) => selectedThemaIds.has(t.id))
-                        .map((t) => t.name)
-                        .join(", ")
-                    : undefined
-                }
-                placeholder="auswählen (Pflichtfeld)"
-                open={openRowId === "thema"}
-                onOpenChange={(v) => setOpenRowId(v ? "thema" : null)}
-                disabled={isEdit}
+              <label
+                className={cn(
+                  "flex items-center gap-3",
+                  fachId && !isEdit ? "cursor-pointer" : "opacity-50 cursor-not-allowed",
+                )}
               >
-                <div className="flex flex-col gap-0.5 max-h-52 overflow-y-auto">
-                  {filteredThemen.map((t) => {
-                    const checked = selectedThemaIds.has(t.id);
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => toggleThemaChip(t.id)}
-                        className={cn(
-                          "flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-colors text-left",
-                          checked
-                            ? "bg-primary/10 text-primary font-medium"
-                            : "hover:bg-muted/60 text-foreground",
-                        )}
-                      >
-                        {checked ? (
-                          <Icon name="check" size={16} className="shrink-0" />
-                        ) : (
-                          <span className="size-3 shrink-0" />
-                        )}
-                        {t.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </ModalRow>
-            </div>
-          )}
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="prf-name">Bezeichnung</Label>
-            <Input
-              id="prf-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="z.B. Lernkontrolle Zahlenraum"
-              autoFocus
-            />
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="prf-typ">Art der Leistung</Label>
-            <Select
-              id="prf-typ"
-              value={typ}
-              onChange={(e) => setTyp(e.target.value as PruefungTyp)}
-            >
-              {PRUEFUNG_TYP_GRUPPEN.map(({ gruppe, optionen }) => (
-                <optgroup key={gruppe} label={gruppe}>
-                  {optionen.map(({ value, label }) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </Select>
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="prf-datum">Fälligkeitsdatum</Label>
-            <Input
-              id="prf-datum"
-              type="date"
-              value={datum}
-              onChange={(e) => setDatum(e.target.value)}
-            />
-          </div>
-
-          {!isEdit && fachId && (
-            <div className="grid gap-1.5">
-              <label className="flex items-center gap-3 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={nurRilz}
+                  disabled={!fachId || isEdit}
                   onChange={(e) => {
                     setNurRilz(e.target.checked);
                     setSelectedThemaIds(new Set());
@@ -470,17 +418,132 @@ export const PruefungErstellenModal = ({
                 </div>
               </label>
             </div>
-          )}
 
-          {themenWithLz.length > 0 && (
-            <div className="grid gap-1.5">
-              <div className="flex items-center justify-between">
-                <Label>Lernziele</Label>
-                <span className="text-xs text-muted-foreground">
-                  {selectedLzIds.size} gewählt
-                </span>
+          <div className="grid gap-1.5">
+            <ModalRow
+              label="Vorlage"
+              displayValue={
+                selectedThemaIds.size > 0
+                  ? filteredThemen
+                      .filter((t) => selectedThemaIds.has(t.id))
+                      .map((t) => t.name)
+                      .join(", ")
+                  : undefined
+              }
+              placeholder={
+                !fachId
+                  ? "zuerst Fach wählen"
+                  : filteredThemen.length === 0
+                    ? "keine Vorlagen in diesem Fach"
+                    : "Vorlage auswählen"
+              }
+              open={openRowId === "thema"}
+              onOpenChange={(v) => setOpenRowId(v ? "thema" : null)}
+              disabled={isEdit || !fachId || filteredThemen.length === 0}
+            >
+              <div className="flex flex-col gap-0.5 max-h-52 overflow-y-auto">
+                {filteredThemen.map((t) => {
+                  const checked = selectedThemaIds.has(t.id);
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => toggleThemaChip(t.id)}
+                      className={cn(
+                        "flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-colors text-left",
+                        checked
+                          ? "bg-primary/10 text-primary font-medium"
+                          : "hover:bg-muted/60 text-foreground",
+                      )}
+                    >
+                      {checked ? (
+                        <Icon name="check" size={16} className="shrink-0" />
+                      ) : (
+                        <span className="size-2 shrink-0" />
+                      )}
+                      {t.name}
+                    </button>
+                  );
+                })}
               </div>
+            </ModalRow>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="prf-name">Bezeichnung</Label>
+            <Input
+              id="prf-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="z.B. Lernkontrolle Zahlenraum"
+              autoFocus={isEdit}
+            />
+          </div>
+
+          <div className="grid gap-1.5">
+            <ModalRow
+              label="Art der Leistung"
+              displayValue={
+                PRUEFUNG_TYP_GRUPPEN.flatMap((g) => g.optionen).find(
+                  (o) => o.value === typ,
+                )?.label
+              }
+              open={openRowId === "typ"}
+              onOpenChange={(v) => setOpenRowId(v ? "typ" : null)}
+            >
+              {PRUEFUNG_TYP_GRUPPEN.map(({ gruppe, optionen }) => (
+                <div key={gruppe} className="pb-1 last:pb-0">
+                  <p className="px-2 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">
+                    {gruppe}
+                  </p>
+                  <ModalOptionList
+                    options={optionen}
+                    current={typ}
+                    onSelect={(v) => {
+                      setTyp(v as PruefungTyp);
+                      setOpenRowId(null);
+                    }}
+                  />
+                </div>
+              ))}
+            </ModalRow>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="prf-datum">Fälligkeitsdatum</Label>
+            <Input
+              id="prf-datum"
+              type="date"
+              value={datum}
+              onChange={(e) => setDatum(e.target.value)}
+            />
+          </div>
+
+          <div className="grid gap-1.5">
+            <div className="flex items-center justify-between">
+              <Label>Lernziele</Label>
+              {themenWithLz.length > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {selectedLzIds.size} von {totalLzCount} werden geprüft
+                </span>
+              )}
+            </div>
+            {themenWithLz.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-border px-3 py-4 text-xs text-muted-foreground">
+                Wähle oben eine Vorlage — ihre Lernziele werden hier automatisch
+                übernommen.
+              </p>
+            ) : (
               <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  Alle Lernziele sind vorausgewählt. Entferne den Haken bei
+                  Lernzielen, die du in dieser Lernkontrolle nicht prüfst.
+                </p>
+                {selectedLzIds.size === 0 && (
+                  <p className="text-xs text-status-partial-fg">
+                    Mindestens ein Lernziel muss geprüft werden.
+                  </p>
+                )}
                 {themenWithLz.map(({ thema, lernziele: lzs }) => {
                   const themaLzIds = lzs.map((l) => l.id);
                   const allSelected = themaLzIds.every((id) =>
@@ -548,8 +611,8 @@ export const PruefungErstellenModal = ({
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 

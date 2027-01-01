@@ -31,8 +31,11 @@ export function useKlassenActions(
     }))
   }, [setClasses])
 
+  // Prüfungen der Klasse samt Vorlagen-Kopien räumt DataContext.deleteClass vorher ab.
   const deleteClass = useCallback((id: string) => {
-    setClasses((prev) => prev.filter((c) => c.id !== id))
+    setClasses((prev) => prev
+      .filter((c) => c.id !== id)
+      .map((c) => (c.vorgaengerKlasseId === id ? { ...c, vorgaengerKlasseId: undefined } : c)))
     setStudents((prev) => prev.filter((s) => s.klassId !== id))
     dbDeleteKlasse(id).catch(notifyDbError)
   }, [setClasses, setStudents])

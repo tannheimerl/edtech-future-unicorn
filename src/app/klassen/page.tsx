@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useData } from "@/contexts/DataContext";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { DbLoadError } from "@/components/shared/DbLoadError";
 import { KlasseFormModal } from "@/components/klassen/KlasseFormModal";
 
 // ── Page ──────────────────────────────────────────────────────────────────
@@ -17,6 +18,7 @@ const KlassenPage = () => {
     getStudentsForClass,
     createClass,
     loadError,
+    missingDbPath,
     reloadData,
   } = useData();
   const myClasses = classes
@@ -41,22 +43,11 @@ const KlassenPage = () => {
       {myClasses.length === 0 && (
         <div>
           {loadError ? (
-            <EmptyState
+            <DbLoadError
               size="lg"
-              icon={
-                <Icon
-                  name="cloud_off"
-                  size={24}
-                  className="text-accent-foreground"
-                />
-              }
-              title="Daten konnten nicht geladen werden"
-              description="Die lokale Datenbank konnte nicht geöffnet werden. Prüfe den Speicherort unter Einstellungen › Datenbank."
-              action={
-                <Button variant="secondary" onClick={() => reloadData()}>
-                  Erneut laden
-                </Button>
-              }
+              missingPath={missingDbPath}
+              onRetry={() => reloadData()}
+              ortHinweis="unter Einstellungen › Datenbank"
             />
           ) : (
             <EmptyState
@@ -81,22 +72,24 @@ const KlassenPage = () => {
       )}
 
       {/* Class list */}
-      <div className="space-y-4">
+      <div className="space-y-2">
         {myClasses.map((klasse) => {
           const students = getStudentsForClass(klasse.id);
 
           return (
             <div
               key={klasse.id}
-              className="group cursor-pointer rounded-2xl border border-border bg-card p-3 transition-all duration-150 hover:shadow-md"
+              className="group cursor-pointer rounded-2xl border border-border bg-card px-3 py-2 transition-all duration-150 hover:shadow-md"
               onClick={() =>
                 router.push(`/klassen/detail?klassId=${klasse.id}`)
               }
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="flex gap-2 flex-col">
-                  <h4>{klasse.name}</h4>
-                  <span>{students.length} Schüler*innen</span>
+                <div className="flex items-baseline gap-3">
+                  <h5>{klasse.name}</h5>
+                  <span className="text-sm text-muted-foreground">
+                    {students.length} Schüler*innen
+                  </span>
                 </div>
 
                 {/* Actions */}

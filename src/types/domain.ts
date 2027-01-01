@@ -1,4 +1,18 @@
-export type Status = "not_reached" | "partially_reached" | "reached";
+/**
+ * Beurteilung eines Lernziels. `not_attempted` = von der Schülerin / vom
+ * Schüler nicht bearbeitet — nur bei anspruchsvollen Lernzielen wählbar und
+ * zählt in Prozenten wie «nicht erreicht» (0). Kein Status (`undefined`) =
+ * Beurteilung ausstehend durch die Lehrperson — auch nach dem Abschluss; zählt
+ * in keinen Prozentwert, bis nachgetragen.
+ */
+export type Status = "not_reached" | "partially_reached" | "reached" | "not_attempted";
+
+/**
+ * Die drei Erreichungsstufen ohne «nicht bearbeitet». Für alles, was je
+ * Stufe eine Spalte/ein Icon hat, und für Spalten, deren CHECK-Constraint den
+ * vierten Wert nicht kennt (`fact_pruefung_ergebnisse`, `dim_bericht_icons`).
+ */
+export type BewertungStatus = Exclude<Status, "not_attempted">;
 
 export type StatusSnapshot = {
   date: string;
@@ -11,6 +25,7 @@ export const STATUS_LABELS: Record<Status, string> = {
   not_reached: "nicht erreicht",
   partially_reached: "teilweise erreicht",
   reached: "erreicht",
+  not_attempted: "nicht bearbeitet",
 };
 
 /**
@@ -25,7 +40,8 @@ export type BerichtIcon =
   | { kind: "symbol"; name: string }
   | { kind: "image"; dataUrl: string };
 
-export type BerichtIcons = Record<Status, BerichtIcon>;
+// «Nicht bearbeitet» hat im Bericht kein Icon, sondern die Checkbox.
+export type BerichtIcons = Record<BewertungStatus, BerichtIcon>;
 
 // Bilden die zuvor fest verdrahteten SVG-Kreise nach, damit bestehende
 // Berichte unverändert aussehen, solange nichts konfiguriert wurde.
@@ -51,7 +67,11 @@ export type Lernkontrolle = {
   standardLernkontrolleId?: string; // für RILZ-Lernkontrollen: welche Standard-Lernkontrolle wird ersetzt
   stufe: number[]; // e.g. [5, 6] — Schulstufen für die diese Lernkontrolle gedacht ist (1–9)
   zyklus?: number[]; // e.g. [2, 3] — Lehrplanzyklus (1–3)
-  autor?: string; // Anzeigename der Lehrperson, die diese Lernkontrolle erstellt hat
+  /**
+   * Bisher ungenutzt; dient als Kennung der Klassen-Kopie: `pruefung:<pruefungId>`
+   * = Kopie einer Vorlage für genau diese Prüfung, sonst Vorlage. Siehe lib/vorlagen.
+   */
+  autor?: string;
   autorLpId?: string; // ID der Lehrperson, die diese Lernkontrolle erstellt hat
 };
 
@@ -104,6 +124,8 @@ export type Versuch = {
   date: string;
   status?: Status;
   withHelp?: boolean;
+  /** Prüfung, in der der Versuch erfasst wurde — jede Prüfung startet leer. */
+  pruefungId?: string;
 };
 
 export type AssessmentKommentar = {
@@ -258,7 +280,8 @@ export type PruefungErgebnis = {
   abgeschlossen: boolean;
   versuchSnapshots: VersuchSnapshot[];
   kommentar?: string;
-  status?: Status;
+  /** Gesamtstatus (Altfeld). CHECK in der DB kennt «nicht bearbeitet» nicht. */
+  status?: BewertungStatus;
   createdAt: string;
 };
 

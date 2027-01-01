@@ -88,7 +88,7 @@ export const dimBerichtIcons = sqliteTable('dim_bericht_icons', {
 export const factLernzielStatus = sqliteTable('fact_lernziel_status', {
   schuelerId: text('schueler_id').notNull().references(() => dimSchueler.id),
   lernzielId: text('lernziel_id').notNull().references(() => dimLernziele.id),
-  status: text('status').$type<'not_reached' | 'partially_reached' | 'reached'>().notNull().default('not_reached'),
+  status: text('status').$type<'not_reached' | 'partially_reached' | 'reached' | 'not_attempted'>().notNull().default('not_reached'),
   updatedAt: text('updated_at').default(sql`(datetime('now'))`),
 }, (t) => [
   primaryKey({ columns: [t.schuelerId, t.lernzielId] }),

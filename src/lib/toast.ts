@@ -36,10 +36,31 @@ export const toast = {
   success: (message: string) => push(message, 'success'),
 }
 
+// Nach einem fehlgeschlagenen Write zeigt die Oberfläche (optimistisch
+// aktualisiert) etwas, das nicht in der Datenbank steht. Der DataContext
+// registriert hier sein reloadData: ein einziger, entprellter Reload pro
+// Fehler-Serie holt den gespeicherten Stand zurück. reloadData wartet auf alle
+// noch ausstehenden Writes — erfolgreich Gespeichertes geht dabei nicht verloren.
+const RESYNC_DELAY_MS = 1000
+let resync: (() => void) | null = null
+let resyncTimer: ReturnType<typeof setTimeout> | null = null
+
+export const registerDbResync = (fn: (() => void) | null): void => {
+  resync = fn
+}
+
 // Generic write-failure notice used across the data hooks — the underlying
 // SQLite error is logged to the console for debugging but never shown
 // verbatim to the user, so a friendly, consistent message is used instead.
 export const notifyDbError = (err?: unknown) => {
   if (err) console.error(err)
-  toast.error('Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.')
+  if (resyncTimer) {
+    clearTimeout(resyncTimer)
+  } else {
+    toast.error('Änderung konnte nicht gespeichert werden. Lezio zeigt wieder den gespeicherten Stand – bitte prüfe deine letzte Eingabe.')
+  }
+  resyncTimer = setTimeout(() => {
+    resyncTimer = null
+    resync?.()
+  }, RESYNC_DELAY_MS)
 }

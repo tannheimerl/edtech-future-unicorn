@@ -36,10 +36,13 @@ export const fullName = (s: { vorname: string; nachname: string }): string => {
 }
 
 // Durchschnittliche Erreichung (0–100, gerundet) über eine Liste von
-// Status-Werten; `undefined` zählt als "nicht erreicht".
-export const statusAvgPct = (statuses: (Status | undefined)[]): number => {
-  if (statuses.length === 0) return 0
-  return Math.round((statuses.reduce((sum, s) => sum + sv(s ?? 'not_reached'), 0) / statuses.length) * 100)
+// Status-Werten. "Nicht bearbeitet" zählt wie "nicht erreicht" (0); ein leeres
+// Feld (`undefined` = Beurteilung ausstehend) zählt gar nicht. `null`, wenn
+// noch nichts beurteilt ist.
+export const statusAvgPct = (statuses: (Status | undefined)[]): number | null => {
+  const beurteilt = statuses.filter((s): s is Status => s !== undefined)
+  if (beurteilt.length === 0) return null
+  return Math.round((beurteilt.reduce((sum, s) => sum + sv(s), 0) / beurteilt.length) * 100)
 }
 
 // Gerundeter Prozentwert aus Zählern — teilweise erreicht zählt halb.
@@ -75,6 +78,8 @@ export const statusChipClasses = (status: Status | undefined): string => {
       return 'bg-status-partial-soft text-status-partial-fg'
     case 'not_reached':
       return 'bg-status-not-reached-soft text-status-not-reached-fg'
+    case 'not_attempted':
+      return 'bg-status-skipped-soft text-status-skipped-fg'
     default:
       return 'bg-status-none-soft text-status-none-fg'
   }

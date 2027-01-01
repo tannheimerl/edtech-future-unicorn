@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/shared/Modal";
 import { ModalRow } from "@/components/shared/ModalRow";
-import { cn } from "@/lib/utils";
+import { ModalOptionList } from "@/components/shared/ModalOptionList";
 import type { LernzielKategorie } from "@/types/domain";
 
 export const CreateLernkontrolleModal = ({
@@ -45,7 +45,8 @@ export const CreateLernkontrolleModal = ({
     if (open) {
       setStep("meta");
       setName("");
-      setLocalFachId("");
+      // Vorgewähltes Fach (z. B. „Neue Lernkontrolle“ in einem Fach) übernehmen.
+      setLocalFachId(fachId);
       setTyp(undefined);
       setStufe(undefined);
       setOpenRowId(null);
@@ -68,46 +69,17 @@ export const CreateLernkontrolleModal = ({
     current: string,
     onSelect: (v: string) => void,
     clearLabel?: string,
-  ) => {
-    return (
-      <div className="flex flex-col gap-0.5 max-h-52 overflow-y-auto">
-        {clearLabel && current && (
-          <button
-            onClick={() => {
-              onSelect("");
-              setOpenRowId(null);
-            }}
-            className="flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-muted-foreground hover:bg-muted/60 text-left"
-          >
-            <Icon name="close" size={16} className="shrink-0" />
-            {clearLabel}
-          </button>
-        )}
-        {opts.map((opt) => (
-          <button
-            key={opt.value}
-            onClick={() => {
-              onSelect(opt.value);
-              setOpenRowId(null);
-            }}
-            className={cn(
-              "flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-colors text-left",
-              opt.value === current
-                ? "bg-primary/10 text-primary font-medium"
-                : "hover:bg-muted/60 text-foreground",
-            )}
-          >
-            {opt.value === current ? (
-              <Icon name="check" size={16} className="shrink-0" />
-            ) : (
-              <span className="size-3 shrink-0" />
-            )}
-            {opt.label}
-          </button>
-        ))}
-      </div>
-    );
-  };
+  ) => (
+    <ModalOptionList
+      options={opts}
+      current={current}
+      clearLabel={clearLabel}
+      onSelect={(v) => {
+        onSelect(v);
+        setOpenRowId(null);
+      }}
+    />
+  );
 
   const addLzG = () => {
     if (!newLzG.trim()) return;
@@ -198,9 +170,7 @@ export const CreateLernkontrolleModal = ({
         {step === "meta" && (
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">
-                Bezeichnung
-              </Label>
+              <Label>Bezeichnung</Label>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -209,7 +179,7 @@ export const CreateLernkontrolleModal = ({
               />
             </div>
 
-            <div className="space-y-1 border-t border-border/40 pt-2">
+            <div className="space-y-3">
               {/* Fach — only if multiple Fächer exist */}
               {faecher.length > 1 && (
                 <ModalRow

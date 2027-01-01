@@ -2,7 +2,7 @@
 // (Info-Zeile, Titel, Lernziel-Tabellen mit Titel-Leiste, Bemerkung,
 // Unterschrift), zum manuellen Ausfüllen durch die Lehrperson in Word.
 
-import type { BerichtIcons, Status } from '@/types/domain'
+import type { BerichtIcons, BewertungStatus } from '@/types/domain'
 import { DEFAULT_BERICHT_ICONS } from '@/types/domain'
 import {
   BERICHT_ACCENT, BERICHT_BORDER, resolveBerichtIcons, dataUrlToBytes,
@@ -29,7 +29,7 @@ export const generateBerichtWordTemplateBlob = async (
 
   // docx kann kein SVG — die in den Einstellungen gewählten Icons kommen
   // deshalb über denselben Canvas-Umweg wie im PDF als PNG herein.
-  const iconBytes: Record<Status, Uint8Array> = {
+  const iconBytes: Record<BewertungStatus, Uint8Array> = {
     not_reached: dataUrlToBytes(resolved.not_reached),
     partially_reached: dataUrlToBytes(resolved.partially_reached),
     reached: dataUrlToBytes(resolved.reached),
@@ -105,7 +105,7 @@ export const generateBerichtWordTemplateBlob = async (
       ],
     })
 
-  const headerCell = (text: string, widthPct: number, status?: Status) =>
+  const headerCell = (text: string, widthPct: number, status?: BewertungStatus) =>
     new TableCell({
       width: { size: widthPct, type: WidthType.PERCENTAGE },
       borders: cellBorders,
@@ -119,13 +119,21 @@ export const generateBerichtWordTemplateBlob = async (
       ],
     })
 
-  const blankLzRow = (statusCols: number, lzColWidth: number) =>
+  // Anspruchsvolle Zeilen tragen wie im Schulraster die Checkbox
+  // «Lernziel nicht bearbeitet» unter dem (leeren) Lernziel-Text.
+  const blankLzRow = (statusCols: number, lzColWidth: number, withNichtBearbeitet = false) =>
     new TableRow({
       children: [
         new TableCell({
           width: { size: lzColWidth, type: WidthType.PERCENTAGE },
           borders: cellBorders,
-          children: [new Paragraph({ text: '' })],
+          children: [
+            new Paragraph({ text: '' }),
+            ...(withNichtBearbeitet ? [new Paragraph({
+              spacing: { before: 120 },
+              children: [new TextRun({ text: '☐ Lernziel nicht bearbeitet', size: 16, color: TEXT_MUTED })],
+            })] : []),
+          ],
         }),
         ...Array.from({ length: statusCols }).map(() =>
           new TableCell({
@@ -138,7 +146,7 @@ export const generateBerichtWordTemplateBlob = async (
     })
 
   // ── Lernziel-Tabelle: Titel-Leiste + Spaltenköpfe (mit Status-Icon) + leere Zeilen ──
-  const lzTable = (title: string, columns: Array<{ label: string; status: Status }>) => {
+  const lzTable = (title: string, columns: Array<{ label: string; status: BewertungStatus }>, withNichtBearbeitet = false) => {
     const lzColWidth = 100 - columns.length * 15
     return new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
@@ -150,7 +158,7 @@ export const generateBerichtWordTemplateBlob = async (
             ...columns.map(c => headerCell(c.label, (100 - lzColWidth) / columns.length, c.status)),
           ],
         }),
-        ...Array.from({ length: 5 }).map(() => blankLzRow(columns.length, lzColWidth)),
+        ...Array.from({ length: 5 }).map(() => blankLzRow(columns.length, lzColWidth, withNichtBearbeitet)),
       ],
     })
   }
@@ -197,7 +205,7 @@ export const generateBerichtWordTemplateBlob = async (
           { label: 'noch nicht erreicht', status: 'not_reached' },
           { label: 'teilweise erreicht', status: 'partially_reached' },
           { label: 'erreicht', status: 'reached' },
-        ]),
+        ], true),
         new Paragraph({ text: '', spacing: { after: 200 } }),
         bemerkungBox,
         new Paragraph({

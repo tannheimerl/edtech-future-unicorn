@@ -8,6 +8,7 @@ export type KlasseTab =
   | "schueler"
   | "beurteilung"
   | "berichte"
+  | "elterngespraech"
   | "statistik"
   | "einstellungen";
 
@@ -26,6 +27,7 @@ export const KlasseTabBar = ({
     { key: "schueler", label: "Schüler*innen" },
     { key: "beurteilung", label: "Lernkontrollen" },
     { key: "berichte", label: "Berichte" },
+    { key: "elterngespraech", label: "Zusammenzug für EG" },
     { key: "statistik", label: "Statistik" },
     { key: "einstellungen", label: "Einstellungen" }, // TODO: Keine doppelte Bezeichnung für Einstellungen
   ];

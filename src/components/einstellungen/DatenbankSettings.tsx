@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Button } from "@/components/ui/button";
 import { SectionBlock } from "@/components/shared/SectionBlock";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "@/lib/toast";
 import {
   getDbPath,
@@ -11,6 +12,7 @@ import {
   loadExistingDb,
   importDb,
   exportDb,
+  dbErrorMessage,
 } from "@/lib/db-settings";
 
 type DatenbankSettingsProps = {
@@ -18,11 +20,14 @@ type DatenbankSettingsProps = {
   onDataChanged: () => Promise<void>;
 };
 
+const dateiname = (path: string) => path.split(/[\/]/).pop() ?? path;
+
 export const DatenbankSettings = ({
   onDataChanged,
 }: DatenbankSettingsProps) => {
   const [path, setPath] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [importConfirmOpen, setImportConfirmOpen] = useState(false);
 
   useEffect(() => {
     getDbPath()
@@ -31,8 +36,8 @@ export const DatenbankSettings = ({
   }, []);
 
   const runSwitch = async (
-    action: () => Promise<string | null | boolean>,
-    successMessage: string,
+    action: () => Promise<unknown>,
+    successMessage: (result: unknown) => string,
   ) => {
     setBusy(true);
     try {
@@ -41,27 +46,36 @@ export const DatenbankSettings = ({
       const newPath = await getDbPath();
       setPath(newPath);
       await onDataChanged();
-      toast.success(successMessage);
-    } catch {
-      toast.error("Datenbankvorgang fehlgeschlagen.");
+      toast.success(successMessage(result));
+    } catch (err) {
+      toast.error(dbErrorMessage(err, "Datenbankvorgang fehlgeschlagen."));
+      // Auch nach einem Fehler den tatsächlichen Stand zeigen (Pfad + Daten).
+      setPath(await getDbPath().catch(() => null));
+      await onDataChanged();
     } finally {
       setBusy(false);
     }
   };
 
   const handleCreateNew = () =>
-    runSwitch(createNewDb, "Neue Datenbank angelegt.");
+    runSwitch(createNewDb, () => "Neue Datenbank angelegt.");
   const handleLoadExisting = () =>
-    runSwitch(loadExistingDb, "Datenbank geladen.");
-  const handleImport = () => runSwitch(importDb, "Datenbank importiert.");
+    runSwitch(loadExistingDb, () => "Datenbank geladen.");
+  const handleImport = () =>
+    runSwitch(importDb, (result) => {
+      const backup = (result as { backup: string | null }).backup;
+      return backup
+        ? `Datenbank importiert. Die bisherige ist gesichert als „${dateiname(backup)}“.`
+        : "Datenbank importiert.";
+    });
 
   const handleExport = async () => {
     setBusy(true);
     try {
       const dest = await exportDb();
       if (dest) toast.success("Datenbank exportiert.");
-    } catch {
-      toast.error("Export fehlgeschlagen.");
+    } catch (err) {
+      toast.error(dbErrorMessage(err, "Export fehlgeschlagen."));
     } finally {
       setBusy(false);
     }
@@ -99,7 +113,11 @@ export const DatenbankSettings = ({
           >
             Bestehende Datenbank laden
           </Button>
-          <Button variant="secondary" disabled={busy} onClick={handleImport}>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => setImportConfirmOpen(true)}
+          >
             Importieren
           </Button>
           <Button variant="secondary" disabled={busy} onClick={handleExport}>
@@ -107,6 +125,16 @@ export const DatenbankSettings = ({
           </Button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={importConfirmOpen}
+        onOpenChange={setImportConfirmOpen}
+        title="Datenbank importieren"
+        description="Die aktuelle Datenbank wird durch eine Kopie der gewählten Datei ersetzt. Vorher wird sie automatisch als Sicherung neben der aktuellen Datenbank gespeichert. Ungültige Dateien werden abgewiesen, ohne etwas zu verändern."
+        confirmLabel="Datei wählen und ersetzen"
+        requireTyping={false}
+        onConfirm={() => void handleImport()}
+      />
     </SectionBlock>
   );
 };

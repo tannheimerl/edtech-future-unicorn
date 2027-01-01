@@ -68,7 +68,7 @@ export const ConfirmDialog = ({
         {requireTyping && (
           <>
             <p className="text-sm text-muted-foreground">
-              Tippe <span className="font-semibold text-foreground">„{confirmKeyword}"</span> ein, um dauerhaft zu löschen.
+              Tippe <span className="font-semibold text-foreground">„{confirmKeyword}“</span> ein, um dauerhaft zu löschen.
             </p>
             <Input
               value={typed}

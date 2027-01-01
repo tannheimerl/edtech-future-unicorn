@@ -20,7 +20,7 @@ export const ModalOptionList = ({
   clearLabel?: string
 }) => {
   return (
-    <div className="flex flex-col gap-0.5 max-h-52 overflow-y-auto">
+    <div className="flex min-h-0 flex-col gap-0.5 max-h-52 overflow-y-auto">
       {clearLabel && current && (
         <button
           onClick={() => onSelect('')}
@@ -40,7 +40,7 @@ export const ModalOptionList = ({
         >
           {opt.value === current
             ? <Icon name="check" size={16} className="shrink-0" />
-            : <span className="size-3 shrink-0" />
+            : <span className="size-2 shrink-0" />
           }
           {opt.label}
         </button>

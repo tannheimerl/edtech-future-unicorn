@@ -9,7 +9,7 @@
 //
 // Canvas-gebunden, also nur im WebView/Browser aufrufbar — dieselbe
 // Einschränkung, die die Word-Vorlage schon immer hatte.
-import type { BerichtIcon, BerichtIcons, Status } from '@/types/domain'
+import type { BerichtIcon, BerichtIcons, BewertungStatus } from '@/types/domain'
 
 // Palette des Berichts-Layouts. Einzige Quelle — SchuelerBerichtPDF.tsx und
 // berichtWordTemplate.ts importieren von hier, statt die Hex-Werte je eigen
@@ -17,45 +17,80 @@ import type { BerichtIcon, BerichtIcons, Status } from '@/types/domain'
 export const BERICHT_ACCENT = '#1e3a8a'
 export const BERICHT_BORDER = '#cbd5e1'
 
-// Kuratierte Auswahl für den Icon-Picker in den Einstellungen. Es braucht
-// keine Pfaddaten: die App zeigt die Namen über <Icon>, der Export rastert sie
-// über den Canvas.
-export const BERICHT_ICON_CATALOG: Array<{ gruppe: string; names: string[] }> = [
+// Eintrag im Icon-Picker: ein Material Symbol oder ein mitgeliefertes Bild
+// aus public/bericht-icons. Nur Katalog-intern — gespeichert wird ein Preset
+// erst nach dem Einfärben als gewöhnliches { kind: 'image' }.
+export type BerichtIconOption =
+  | { kind: 'symbol'; name: string }
+  | { kind: 'preset'; src: string; label: string }
+
+const sym = (name: string): BerichtIconOption => ({ kind: 'symbol', name })
+const preset = (file: string, label: string): BerichtIconOption =>
+  ({ kind: 'preset', src: `/bericht-icons/${file}`, label })
+
+// Kuratierte Sets für den Icon-Picker. Jedes Set bildet die Progression
+// «nicht erreicht → teilweise → erreicht» ab. Nur Glyphs, die schon bei
+// FILL 0 klar unterscheidbar sind — der Canvas-Export kennt keine FILL-Achse
+// (Ausnahme "circle", siehe FILLED_SYMBOLS).
+export const BERICHT_ICON_SETS: Array<{ name: string; icons: Record<BewertungStatus, BerichtIconOption> }> = [
   {
-    gruppe: 'Kreise',
-    names: ['radio_button_unchecked', 'contrast', 'circle', 'radio_button_checked', 'donut_large'],
+    name: 'Kreise',
+    icons: { not_reached: sym('radio_button_unchecked'), partially_reached: sym('contrast'), reached: sym('circle') },
   },
   {
-    gruppe: 'Haken & Kreuze',
-    names: ['check', 'check_circle', 'task_alt', 'done_all', 'remove', 'close', 'cancel'],
+    name: 'Ladekreis',
+    icons: { not_reached: sym('clock_loader_10'), partially_reached: sym('clock_loader_60'), reached: sym('clock_loader_90') },
   },
   {
-    gruppe: 'Sterne',
-    names: ['star', 'star_half', 'star_rate', 'grade'],
+    name: 'Balken',
+    icons: {
+      not_reached: sym('signal_cellular_alt_1_bar'),
+      partially_reached: sym('signal_cellular_alt_2_bar'),
+      reached: sym('signal_cellular_alt'),
+    },
   },
   {
-    gruppe: 'Smileys',
-    names: ['sentiment_satisfied', 'sentiment_neutral', 'sentiment_dissatisfied'],
+    name: 'Haken',
+    icons: { not_reached: sym('remove'), partially_reached: sym('check'), reached: sym('done_all') },
   },
   {
-    gruppe: 'Weitere',
-    names: ['thumb_up', 'thumb_down', 'trending_up', 'flag', 'bolt', 'eco'],
+    name: 'Pflanzen',
+    icons: {
+      not_reached: preset('giesskanne.png', 'Giesskanne'),
+      partially_reached: preset('keimling.png', 'Keimling'),
+      reached: preset('tulpe.png', 'Tulpe'),
+    },
   },
 ]
+
+// Symbole, die gefüllt gemeint sind. Die Outlined-Schrift zeichnet sie bei
+// FILL 0 nur als Kontur — "circle" wäre dann von "radio_button_unchecked"
+// nicht zu unterscheiden. Die App setzt dafür FILL 1 (<Icon fill>); der Canvas
+// kennt keine Font-Variation-Achsen, darum zeichnet der Export sie selbst.
+const FILLED_SYMBOLS = new Set(['circle'])
+export const isFilledSymbol = (name: string) => FILLED_SYMBOLS.has(name)
 
 const FONT_FAMILY = 'Material Symbols Outlined'
 // 96px Quelle für 12pt Ausgabe — im Druck reichlich scharf.
 const RENDER_SIZE = 96
 
 /** Zeichnet die ursprünglichen Kreise nach, falls das Symbol nicht darstellbar ist. */
-const drawFallbackCircle = (ctx: CanvasRenderingContext2D, status: Status, size: number) => {
+// Radius wie das Material-Glyph "circle" (10 von 24 Einheiten).
+const discRadius = (size: number) => size / 2 - size * 0.08
+
+/** Voller Kreis — gefülltes "circle" und Rückfall für «erreicht». */
+const drawDisc = (ctx: CanvasRenderingContext2D, color: string, size: number) => {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.arc(size / 2, size / 2, discRadius(size), 0, Math.PI * 2)
+  ctx.fill()
+}
+
+const drawFallbackCircle = (ctx: CanvasRenderingContext2D, status: BewertungStatus, size: number) => {
   const c = size / 2
-  const r = size / 2 - size * 0.08
+  const r = discRadius(size)
   if (status === 'reached') {
-    ctx.fillStyle = BERICHT_ACCENT
-    ctx.beginPath()
-    ctx.arc(c, c, r, 0, Math.PI * 2)
-    ctx.fill()
+    drawDisc(ctx, BERICHT_ACCENT, size)
     return
   }
   ctx.strokeStyle = status === 'not_reached' ? BERICHT_BORDER : BERICHT_ACCENT
@@ -79,11 +114,16 @@ const drawFallbackCircle = (ctx: CanvasRenderingContext2D, status: Status, size:
  * fehlt (offline ohne selbst gehosteten Font) oder die Ligatur nicht greift —
  * dann stünde sonst der Klartext „radio_button_unchecked“ im Bericht.
  */
-const renderSymbolPng = async (name: string, status: Status, color: string): Promise<string> => {
+const renderSymbolPng = async (name: string, status: BewertungStatus, color: string): Promise<string> => {
   const canvas = document.createElement('canvas')
   canvas.width = RENDER_SIZE
   canvas.height = RENDER_SIZE
   const ctx = canvas.getContext('2d')!
+
+  if (isFilledSymbol(name)) {
+    drawDisc(ctx, color, RENDER_SIZE)
+    return canvas.toDataURL('image/png')
+  }
 
   try {
     await document.fonts?.load(`400 ${RENDER_SIZE}px "${FONT_FAMILY}"`, name)
@@ -110,7 +150,7 @@ const renderSymbolPng = async (name: string, status: Status, color: string): Pro
 }
 
 /** Aufgelöste, direkt renderbare PNG-Data-URLs je Status. */
-export type ResolvedBerichtIcons = Record<Status, string>
+export type ResolvedBerichtIcons = Record<BewertungStatus, string>
 
 /**
  * Löst die konfigurierten Icons in PNG-Data-URLs auf, die react-pdf (<Image>)
@@ -122,7 +162,7 @@ export const resolveBerichtIcons = async (
   color: string = BERICHT_ACCENT,
 ): Promise<ResolvedBerichtIcons> => {
   const entries = await Promise.all(
-    (Object.keys(icons) as Status[]).map(async (status) => {
+    (Object.keys(icons) as BewertungStatus[]).map(async (status) => {
       const icon = icons[status]
       const src = icon.kind === 'image'
         ? icon.dataUrl
@@ -161,8 +201,18 @@ export const normalizeIconImage = async (file: File): Promise<BerichtIcon> => {
     reader.readAsDataURL(file)
   })
 
+  const { canvas } = await rasterizeToSquare(source)
+  const dataUrl = canvas.toDataURL('image/png')
+  if (dataUrl.length > MAX_ICON_DATA_URL_BYTES) {
+    throw new Error('Das Bild ist zu gross. Bitte ein einfacheres Icon verwenden.')
+  }
+  return { kind: 'image', dataUrl }
+}
+
+/** Lädt ein Bild und zeichnet es zentriert, seitenverhältnistreu ins UPLOAD_SIZE-Quadrat. */
+const rasterizeToSquare = async (src: string) => {
   const img = new Image()
-  img.src = source
+  img.src = src
   await img.decode()
 
   const canvas = document.createElement('canvas')
@@ -173,10 +223,32 @@ export const normalizeIconImage = async (file: File): Promise<BerichtIcon> => {
   const w = img.naturalWidth * scale
   const h = img.naturalHeight * scale
   ctx.drawImage(img, (UPLOAD_SIZE - w) / 2, (UPLOAD_SIZE - h) / 2, w, h)
+  return { canvas, ctx }
+}
 
-  const dataUrl = canvas.toDataURL('image/png')
-  if (dataUrl.length > MAX_ICON_DATA_URL_BYTES) {
-    throw new Error('Das Bild ist zu gross. Bitte ein einfacheres Icon verwenden.')
+const hexToRgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255] as const
+}
+
+/**
+ * Macht aus einem mitgelieferten Strichbild (public/bericht-icons) ein Icon in
+ * der Akzentfarbe: Deckkraft = Dunkelheit × Quell-Alpha. So wird ein weisser
+ * Hintergrund transparent und Graustufen ergeben weiche Kanten statt eines
+ * Kastens. Ergebnis ist ein gewöhnliches Bild-Icon — kein eigener DB-Typ.
+ */
+export const loadPresetIcon = async (src: string, color: string = BERICHT_ACCENT): Promise<BerichtIcon> => {
+  const { canvas, ctx } = await rasterizeToSquare(src)
+  const [r, g, b] = hexToRgb(color)
+  const data = ctx.getImageData(0, 0, UPLOAD_SIZE, UPLOAD_SIZE)
+  const px = data.data
+  for (let i = 0; i < px.length; i += 4) {
+    const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]
+    px[i + 3] = Math.round((255 - lum) * (px[i + 3] / 255))
+    px[i] = r
+    px[i + 1] = g
+    px[i + 2] = b
   }
-  return { kind: 'image', dataUrl }
+  ctx.putImageData(data, 0, 0)
+  return { kind: 'image', dataUrl: canvas.toDataURL('image/png') }
 }

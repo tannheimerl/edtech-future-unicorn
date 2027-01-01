@@ -60,7 +60,7 @@ const DialogContent = ({
             }
           >
             <Icon name="close" size={16} />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">Schliessen</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>
@@ -98,7 +98,7 @@ const DialogFooter = ({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close render={<Button variant="secondary" />}>
-          Close
+          Schliessen
         </DialogPrimitive.Close>
       )}
     </div>

@@ -3,7 +3,7 @@ import { toInt } from '@/lib/db'
 import { getDrizzle } from '@/lib/drizzle/client'
 import { upsert } from '@/lib/drizzle/upsert'
 import * as schema from '@/lib/drizzle/schema'
-import type { Fach, Lernkontrolle, Lernziel, Klasse, Schueler, AssessmentKommentar, LernkontrolleKommentar, Status, Pruefung, PruefungErgebnis, BerichtIcon } from '@/types/domain'
+import type { Fach, Lernkontrolle, Lernziel, Klasse, Schueler, AssessmentKommentar, LernkontrolleKommentar, Status, BewertungStatus, Pruefung, PruefungErgebnis, BerichtIcon } from '@/types/domain'
 
 // ── Klassen ──────────────────────────────────────────────────────────────────
 
@@ -26,10 +26,13 @@ export const dbSaveKlasse = async (klasse: Klasse) => {
 
 export const dbDeleteKlasse = async (id: string) => {
   const db = getDrizzle()
-  // dim_schueler.klasse_id has no ON DELETE CASCADE (unlike bridge_lp_zuweisungen
-  // and fact_pruefungen), so leftover students would block this delete with a
-  // foreign key violation — remove them first. Their own dependent rows
-  // (Lernziel-Status, Kommentare, Prüfung-Ergebnisse) cascade from dim_schueler.
+  // Zuerst den Schritt, der sonst am Fremdschlüssel scheitert: Eine Folgeklasse
+  // (vorgaenger_klasse_id, ohne ON DELETE) würde das Löschen der Klasse
+  // verweigern — nachdem die Schüler*innen schon weg wären.
+  await db.update(schema.dimKlassen).set({ vorgaengerKlasseId: null }).where(eq(schema.dimKlassen.vorgaengerKlasseId, id))
+  // Datenbanken älterer Versionen haben dim_schueler.klasse_id ohne ON DELETE
+  // CASCADE — Schüler*innen darum ausdrücklich zuerst löschen. Ihre eigenen
+  // Zeilen (Lernziel-Status, Kommentare, Prüfung-Ergebnisse) cascaden von dim_schueler.
   await db.delete(schema.dimSchueler).where(eq(schema.dimSchueler.klasseId, id))
   await db.delete(schema.dimKlassen).where(eq(schema.dimKlassen.id, id))
 }
@@ -113,7 +116,7 @@ export const dbDeleteLernkontrolleKommentar = async (studentId: string, lernkont
 
 // ── Bericht-Icons ─────────────────────────────────────────────────────────────
 
-export const dbSaveBerichtIcon = async (status: Status, icon: BerichtIcon) => {
+export const dbSaveBerichtIcon = async (status: BewertungStatus, icon: BerichtIcon) => {
   await upsert(
     schema.dimBerichtIcons,
     {
@@ -127,7 +130,7 @@ export const dbSaveBerichtIcon = async (status: Status, icon: BerichtIcon) => {
 }
 
 // Zurücksetzen heisst: Zeile weg — dann greift beim Lesen wieder der Default.
-export const dbDeleteBerichtIcon = async (status: Status) => {
+export const dbDeleteBerichtIcon = async (status: BewertungStatus) => {
   const db = getDrizzle()
   await db.delete(schema.dimBerichtIcons).where(eq(schema.dimBerichtIcons.status, status))
 }

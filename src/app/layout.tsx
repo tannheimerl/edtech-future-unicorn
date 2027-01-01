@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "Edtech Future Unicorn",
+  title: "Lezio",
   description: "Lernziel-Tracking für Lehrkräfte",
 }
 

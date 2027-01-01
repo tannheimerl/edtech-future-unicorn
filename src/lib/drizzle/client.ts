@@ -12,13 +12,29 @@ let instance: ProxyDb | null = null
 const toValueRows = (rows: Record<string, unknown>[]): unknown[][] =>
   rows.map((row) => Object.values(row))
 
+// tauri-plugin-sql runs statements on a connection pool, so fire-and-forget
+// writes can reach SQLite out of order (e.g. a Prüfung-Ergebnis before its
+// Prüfung → FOREIGN KEY constraint failed). Chaining every write keeps them
+// in call order; a failed write must not block the ones queued after it.
+let writeChain: Promise<unknown> = Promise.resolve()
+const enqueueWrite = <T>(fn: () => Promise<T>): Promise<T> => {
+  const next = writeChain.then(fn, fn)
+  writeChain = next.catch(() => {})
+  return next
+}
+
+// Resolves once every write queued so far has settled. Reads bypass the
+// queue, so a resync (reloadData) must wait here first — otherwise it can
+// read the DB before pending inserts land and drop them from the UI.
+export const waitForPendingWrites = (): Promise<void> => writeChain.then(() => {})
+
 export const getDrizzle = (): ProxyDb => {
   if (!instance) {
     instance = drizzle<typeof schema>(
       async (sqlText, params, method) => {
         const conn = await getDb()
         if (method === 'run') {
-          await conn.execute(sqlText, params)
+          await enqueueWrite(() => conn.execute(sqlText, params))
           return { rows: [] }
         }
         const rows = toValueRows(await conn.select<Record<string, unknown>[]>(sqlText, params))

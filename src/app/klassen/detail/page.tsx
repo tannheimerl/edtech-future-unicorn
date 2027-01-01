@@ -8,6 +8,7 @@ import { useData } from "@/contexts/DataContext";
 import { KlasseStatistikTab } from "@/components/analytics/KlasseStatistikTab";
 import { BeurteilungTab } from "@/components/beurteilung/BeurteilungTab";
 import { BerichteTab } from "@/components/berichte/BerichteTab";
+import { ElterngespraechFlow } from "@/components/berichte/ElterngespraechFlow";
 import {
   KlasseTabBar,
   type KlasseTab,
@@ -70,6 +71,29 @@ const KlasseDetailPage = () => {
   const students = getStudentsForClass(klassId);
 
   const [tab, setTab] = useState<KlasseTab>("schueler");
+  // Lernkontrolle, die der Beurteilungs-Tab direkt öffnen soll (Sprung aus „Berichte“).
+  const [beurteilungPruefungId, setBeurteilungPruefungId] = useState<
+    string | null
+  >(null);
+  // Vorfilter des Statistik-Tabs (Sprung aus „Schüler“ oder „Beurteilung“).
+  const [statistikFilter, setStatistikFilter] = useState<{
+    schuelerId?: string;
+    fachId?: string;
+    pruefungId?: string;
+  } | null>(null);
+  const changeTab = (next: KlasseTab) => {
+    setBeurteilungPruefungId(null);
+    setStatistikFilter(null);
+    setTab(next);
+  };
+  const openBeurteilung = (pruefungId: string) => {
+    setBeurteilungPruefungId(pruefungId);
+    setTab("beurteilung");
+  };
+  const openStatistik = (filter: NonNullable<typeof statistikFilter>) => {
+    setStatistikFilter(filter);
+    setTab("statistik");
+  };
   const [editingName, setEditingName] = useState(false);
   const [adminSearch, setAdminSearch] = useState("");
   const [sort, setSort] = useState<SchuelerSortOption>("vorname-asc");
@@ -106,13 +130,36 @@ const KlasseDetailPage = () => {
 
   return (
     <div className="page-container py-3">
-      <div>
+      {/* Bei Berichten und Zusammenzug für EG gibt die Tab-Linie die Breite
+          vor: das Grid schrumpft auf die Tab-Leiste, der Inhalt
+          (w-0 min-w-full) füllt sie aus, ohne sie selbst zu verbreitern. */}
+      <div
+        className={
+          tab === "berichte" || tab === "elterngespraech"
+            ? "grid w-fit max-w-full"
+            : undefined
+        }
+      >
         <KlasseTabBar
           active={tab}
-          onChange={setTab}
+          onChange={changeTab}
           title={klasse.name}
           onEditTitle={() => setEditingName(true)}
         />
+
+        {/* Berichte tab */}
+        {tab === "berichte" && (
+          <div className="w-0 min-w-full">
+            <BerichteTab klassId={klassId} onOpenBeurteilung={openBeurteilung} />
+          </div>
+        )}
+
+        {/* Zusammenzug für EG tab */}
+        {tab === "elterngespraech" && (
+          <div className="w-0 min-w-full">
+            <ElterngespraechFlow klassId={klassId} />
+          </div>
+        )}
 
         <InputModal
           open={editingName}
@@ -181,13 +228,13 @@ const KlasseDetailPage = () => {
                   <TableHead className="w-24">Vorname</TableHead>
                   <TableHead className="w-24">Nachname</TableHead>
                   <TableHead className="w-full">Kategorie</TableHead>
-                  <TableHead className="w-20" />
+                  <TableHead className="w-28" />
                 </TableHeader>
 
                 <TableBody>
                   {sortedStudents.length === 0 && (
                     <TableEmpty colSpan={6}>
-                      Keine Schüler*innen gefunden für „{adminSearch}"
+                      Keine Schüler*innen gefunden für „{adminSearch}“
                     </TableEmpty>
                   )}
                   {sortedStudents.map((student) => {
@@ -279,6 +326,16 @@ const KlasseDetailPage = () => {
                             <IconButton
                               onClick={(e) => {
                                 e.stopPropagation();
+                                openStatistik({ schuelerId: student.id });
+                              }}
+                              aria-label="Statistik anzeigen"
+                              title="Statistik anzeigen"
+                            >
+                              <Icon name="insights" size={16} />
+                            </IconButton>
+                            <IconButton
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setEditStudentId(student.id);
                               }}
                               aria-label="Schüler*in bearbeiten"
@@ -307,13 +364,32 @@ const KlasseDetailPage = () => {
       )}
 
       {/* Beurteilung tab */}
-      {tab === "beurteilung" && <BeurteilungTab klassId={klassId} />}
+      {tab === "beurteilung" && (
+        <BeurteilungTab
+          key={beurteilungPruefungId ?? "liste"}
+          klassId={klassId}
+          initialPruefungId={beurteilungPruefungId}
+          onOpenStatistik={(p) =>
+            openStatistik({ fachId: p.fachId, pruefungId: p.id })
+          }
+        />
+      )}
 
-      {/* Berichte tab */}
-      {tab === "berichte" && <BerichteTab klassId={klassId} />}
 
       {/* Statistik tab */}
-      {tab === "statistik" && <KlasseStatistikTab />}
+      {tab === "statistik" && (
+        <KlasseStatistikTab
+          key={
+            statistikFilter?.schuelerId ??
+            statistikFilter?.pruefungId ??
+            "klasse"
+          }
+          klassId={klassId}
+          initialSchuelerId={statistikFilter?.schuelerId}
+          initialFachId={statistikFilter?.fachId}
+          initialPruefungId={statistikFilter?.pruefungId}
+        />
+      )}
 
       {/* Einstellungen tab */}
       {tab === "einstellungen" && (
@@ -327,22 +403,22 @@ const KlasseDetailPage = () => {
       )}
 
       {/* Modals */}
-      <SchuelerBearbeitenModal
-        open={editStudentId !== null}
-        onOpenChange={(v) => {
-          if (!v) setEditStudentId(null);
-        }}
-        studentId={editStudentId}
-        students={students}
-        faecher={faecher}
-        setRilzFach={setRilzFach}
-        setBvsa={setBvsa}
-        updateStudent={updateStudent}
-        deleteStudent={(id) => {
-          deleteStudent(id);
-          setEditStudentId(null);
-        }}
-      />
+      {/* key: Entwurf startet pro Schüler*in neu mit den gespeicherten Werten. */}
+      {editStudentId !== null && (
+        <SchuelerBearbeitenModal
+          key={editStudentId}
+          open
+          onOpenChange={(v) => {
+            if (!v) setEditStudentId(null);
+          }}
+          studentId={editStudentId}
+          students={students}
+          faecher={faecher}
+          setRilzFach={setRilzFach}
+          setBvsa={setBvsa}
+          updateStudent={updateStudent}
+        />
+      )}
       <ConfirmDialog
         open={deleteStudentId !== null}
         onOpenChange={(v) => {

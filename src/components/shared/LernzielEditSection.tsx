@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 import type { LernzielKategorie } from "@/types/domain";
 
 export type LernzielDraft = {
@@ -17,8 +16,13 @@ type Row = LernzielDraft & { isPending: boolean };
 
 /**
  * Schritt „Lernziele" der Lernkontrolle-Erstellung/-Bearbeitung: Lernziele
- * nach Kategorie gruppiert anzeigen, inline anlegen, umbenennen, löschen und
- * per Drag & Drop zwischen den Kategorien verschieben.
+ * nach Kategorie gruppiert anzeigen, inline anlegen, umbenennen und löschen.
+ *
+ * Bewusst ohne Drag & Drop: Die Reihenfolge ist die Anlage-Reihenfolge (keine
+ * Positionsspalte, siehe SCHEMA.md), ein Griff zum Umsortieren würde etwas
+ * versprechen, das nicht gespeichert wird. Die Kategorie eines bestehenden
+ * Lernziels lässt sich hier nicht ändern — löschen und in der anderen
+ * Kategorie neu anlegen.
  *
  * Rein lokal über value/onChange gesteuert — nichts wird hier persistiert;
  * der Aufrufer entscheidet, wann (z. B. beim Klick auf „Fertig") die
@@ -43,11 +47,6 @@ export const LernzielEditSection = ({
   const [pendingGLabel, setPendingGLabel] = useState("");
   const [pendingAId, setPendingAId] = useState(() => crypto.randomUUID());
   const [pendingALabel, setPendingALabel] = useState("");
-
-  const [draggedId, setDraggedId] = useState<string | null>(null);
-  const [dragOverKategorie, setDragOverKategorie] =
-    useState<LernzielKategorie | null>(null);
-  const [dragOverRowId, setDragOverRowId] = useState<string | null>(null);
 
   const grundlegendRows: Row[] = [
     ...grundlegend.map((lz) => ({ ...lz, isPending: false })),
@@ -95,109 +94,14 @@ export const LernzielEditSection = ({
     if (!row.label.trim()) handleDelete(row.id);
   };
 
-  // Verschiebt `id` an die Position direkt vor `beforeId` (oder ans Ende der
-  // Kategorie, falls `beforeId` null oder nicht Teil von `value` ist) und
-  // setzt dabei ggf. die Kategorie um.
-  const moveItem = (
-    id: string,
-    kategorie: LernzielKategorie,
-    beforeId: string | null,
-  ) => {
-    const item = value.find((lz) => lz.id === id);
-    if (!item) return;
-    const rest = value.filter((lz) => lz.id !== id);
-    const updated = { ...item, kategorie };
-
-    let insertIndex = rest.findIndex((lz) => lz.id === beforeId);
-    if (insertIndex === -1) {
-      insertIndex = rest.length;
-      for (let i = rest.length - 1; i >= 0; i--) {
-        if (rest[i].kategorie === kategorie) {
-          insertIndex = i + 1;
-          break;
-        }
-      }
-    }
-
-    onChange([
-      ...rest.slice(0, insertIndex),
-      updated,
-      ...rest.slice(insertIndex),
-    ]);
-  };
-
-  const handleDrop = (
-    kategorie: LernzielKategorie,
-    e: React.DragEvent<HTMLDivElement>,
-    beforeId: string | null = null,
-  ) => {
-    const id = draggedId ?? e.dataTransfer.getData("text/plain");
-    if (id && id !== beforeId) moveItem(id, kategorie, beforeId);
-    setDraggedId(null);
-    setDragOverKategorie(null);
-    setDragOverRowId(null);
-  };
-
   const renderRow = (row: Row, idx: number, kategorie: LernzielKategorie) => {
     return (
       <div
         key={row.id}
-        onDragOver={
-          row.isPending
-            ? undefined
-            : (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                e.dataTransfer.dropEffect = "move";
-                setDragOverKategorie(kategorie);
-                setDragOverRowId(row.id);
-              }
-        }
-        onDrop={
-          row.isPending
-            ? undefined
-            : (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                handleDrop(kategorie, e, row.id);
-              }
-        }
-        className={cn(
-          "group relative flex items-center gap-2 py-1.5 hover:bg-accent/20 transition-colors px-1",
-          draggedId === row.id && "opacity-40",
-        )}
+        className="flex items-center gap-2 py-1.5 hover:bg-accent/20 transition-colors px-1"
       >
-        {dragOverRowId === row.id && draggedId && draggedId !== row.id && (
-          <span className="absolute inset-x-1 -top-px h-0.5 rounded-full bg-primary" />
-        )}
-        <span className="relative w-4 h-4 shrink-0">
-          <span
-            className={cn(
-              "absolute inset-0 flex items-center justify-center text-xs text-muted-foreground transition-opacity",
-              !row.isPending && "group-hover:opacity-0",
-            )}
-          >
-            {idx + 1}
-          </span>
-          {!row.isPending && (
-            <span
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", row.id);
-                setDraggedId(row.id);
-              }}
-              onDragEnd={() => {
-                setDraggedId(null);
-                setDragOverKategorie(null);
-                setDragOverRowId(null);
-              }}
-              className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing text-primary"
-              aria-hidden="true"
-            >
-              <Icon name="drag_indicator" size={16} />
-            </span>
-          )}
+        <span className="w-4 shrink-0 text-center text-xs text-muted-foreground">
+          {idx + 1}
         </span>
         <Input
           value={row.label}
@@ -224,24 +128,7 @@ export const LernzielEditSection = ({
   return (
     <div>
       {/* Grundlegend */}
-      <div
-        className={cn(
-          "border-b border-border/40",
-          dragOverKategorie === "grundlegend" && "bg-category-grundlegend/5",
-        )}
-        onDragOver={(e) => {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          setDragOverKategorie("grundlegend");
-        }}
-        onDragLeave={() =>
-          setDragOverKategorie((prev) => (prev === "grundlegend" ? null : prev))
-        }
-        onDrop={(e) => {
-          e.preventDefault();
-          handleDrop("grundlegend", e);
-        }}
-      >
+      <div className="border-b border-border/40">
         <div className="py-1 bg-muted/20 px-1">
           <span className="text-xs font-semibold tracking-wide text-category-grundlegend-fg">
             Grundlegend
@@ -253,26 +140,7 @@ export const LernzielEditSection = ({
       </div>
 
       {/* Anspruchsvoll */}
-      <div
-        className={cn(
-          dragOverKategorie === "anspruchsvoll" &&
-            "bg-category-anspruchsvoll/5",
-        )}
-        onDragOver={(e) => {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          setDragOverKategorie("anspruchsvoll");
-        }}
-        onDragLeave={() =>
-          setDragOverKategorie((prev) =>
-            prev === "anspruchsvoll" ? null : prev,
-          )
-        }
-        onDrop={(e) => {
-          e.preventDefault();
-          handleDrop("anspruchsvoll", e);
-        }}
-      >
+      <div>
         <div className="py-1 bg-muted/20 px-1">
           <span className="text-xs font-semibold tracking-wide text-category-anspruchsvoll-fg">
             Anspruchsvoll

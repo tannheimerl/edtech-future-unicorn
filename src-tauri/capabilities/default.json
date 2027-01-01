@@ -16,6 +16,14 @@
     "dialog:allow-save",
     "dialog:allow-ask",
     "updater:default",
-    "process:allow-restart"
+    "process:allow-restart",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://political-monitor-82b.notion.site/*"
+        }
+      ]
+    }
   ]
 }

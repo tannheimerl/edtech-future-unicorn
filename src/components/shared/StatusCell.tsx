@@ -8,19 +8,25 @@ import { cn, statusChipClasses } from '@/lib/utils'
 import type { Status } from '@/types/domain'
 
 export const STATUS_LABEL: Record<'none' | Status, string> = {
-  none: 'Nicht bearbeitet / Nicht bewertet',
+  none: 'Beurteilung ausstehend durch LP',
   reached: 'Erreicht',
   partially_reached: 'Teilweise erreicht',
   not_reached: 'Nicht erreicht',
+  not_attempted: 'Nicht bearbeitet',
 }
 
+// Reihenfolge überall gleich (Menü + Legende): ausstehend · nicht bearbeitet ·
+// nicht erreicht · teilweise · erreicht.
 const OPTIONS: (Status | undefined)[] = [undefined, 'not_reached', 'partially_reached', 'reached']
+// «Nicht bearbeitet» gibt es nur bei anspruchsvollen Lernzielen.
+const OPTIONS_MIT_NICHT_BEARBEITET: (Status | undefined)[] = [undefined, 'not_attempted', 'not_reached', 'partially_reached', 'reached']
 
 export const StatusIcon = ({ status }: { status: Status | undefined }) => (
   <>
     {status === 'reached' && <Icon name="check" size={16} weight={600} />}
     {status === 'partially_reached' && <Icon name="remove" size={16} weight={600} />}
     {status === 'not_reached' && <Icon name="close" size={16} weight={600} />}
+    {status === 'not_attempted' && <Icon name="block" size={16} weight={600} />}
     {status === undefined && <span className="size-1.5 rounded-full bg-status-none-fg" />}
   </>
 )
@@ -31,6 +37,7 @@ export const StatusIcon = ({ status }: { status: Status | undefined }) => (
 export const HoverStatusPicker = ({
   onSelect,
   onDelete,
+  allowNotAttempted = false,
   triggerClassName,
   triggerTitle,
   side = 'bottom',
@@ -39,6 +46,8 @@ export const HoverStatusPicker = ({
   onSelect: (s: Status | undefined) => void
   /** Zeigt zusätzlich einen Löschen-Button im Flyout — z. B. um einen ganzen Versuch zu entfernen. */
   onDelete?: () => void
+  /** Bietet zusätzlich «Nicht bearbeitet» an (nur anspruchsvolle Lernziele). */
+  allowNotAttempted?: boolean
   triggerClassName: string
   triggerTitle?: string
   side?: 'top' | 'bottom'
@@ -79,7 +88,7 @@ export const HoverStatusPicker = ({
           onMouseEnter={cancelClose}
           onMouseLeave={scheduleClose}
         >
-          {OPTIONS.map((opt) => (
+          {(allowNotAttempted ? OPTIONS_MIT_NICHT_BEARBEITET : OPTIONS).map((opt) => (
             <button
               key={opt ?? 'none'}
               type="button"
@@ -119,12 +128,14 @@ export const StatusCell = ({
   status,
   onSelect,
   onDelete,
+  allowNotAttempted = false,
   readOnly = false,
 }: {
   status: Status | undefined
   onSelect: (s: Status | undefined) => void
   /** Zeigt einen Löschen-Button im Flyout, um diesen Versuch komplett zu entfernen. */
   onDelete?: () => void
+  allowNotAttempted?: boolean
   readOnly?: boolean
 }) => {
   if (readOnly) {
@@ -147,6 +158,7 @@ export const StatusCell = ({
     <HoverStatusPicker
       onSelect={onSelect}
       onDelete={onDelete}
+      allowNotAttempted={allowNotAttempted}
       triggerTitle={STATUS_LABEL[status ?? 'none']}
       side="bottom"
       triggerClassName={cn(

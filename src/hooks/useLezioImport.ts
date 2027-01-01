@@ -92,13 +92,14 @@ export const useLezioImport = ({ onImported }: { onImported?: (themaId: string) 
         fachByKey[key] = sel
       }
     }
+    let count = 0
     for (const { data } of importItems) {
       const fachId = fachByKey[normalizeFachName(data.fachName)]
       if (!fachId) continue
       const themaId = importLernkontrolleData(data, fachId)
       onImported?.(themaId)
+      count++
     }
-    const count = importItems.length
     closeZuordnen()
     showFeedback(true, importDoneMsg(count, neueFaecher, 0))
   }

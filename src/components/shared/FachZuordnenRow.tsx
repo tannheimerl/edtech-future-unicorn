@@ -41,8 +41,8 @@ export const FachZuordnenRow = ({ importName, count, faecher, value, onChange }:
           )}
           <Icon name="expand_more" size={16} className="shrink-0 text-muted-foreground" />
         </PopoverTrigger>
-        <PopoverContent className="w-56 p-1.5" align="end">
-          <div className="flex flex-col gap-0.5 max-h-60 overflow-y-auto">
+        <PopoverContent dropdown className="w-56 p-1.5" align="end">
+          <div className="flex min-h-0 flex-col gap-0.5 max-h-60 overflow-y-auto">
             {ranked.map(({ fach: f, score }, idx) => {
               const isSuggested = idx === 0 && score >= SUGGEST_THRESHOLD
               return (

@@ -10,13 +10,17 @@ import { CreateLernkontrolleModal } from "@/components/shared/CreateLernkontroll
 import { FilterDropdown } from "@/components/shared/FilterDropdown";
 import { InputModal } from "@/components/shared/InputModal";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { DbLoadError } from "@/components/shared/DbLoadError";
 import { Highlight } from "@/components/shared/Highlight";
 import { LernkontrolleAddPickerModal } from "@/components/shared/LernkontrolleAddPickerModal";
 import { SearchBar } from "@/components/shared/SearchBar";
 import { SortMenu } from "@/components/shared/SortMenu";
 import { LernkontrolleLZSection } from "@/components/lernziele/LernkontrolleLZSection";
 import { LernkontrolleEditModal } from "@/components/lernziele/LernkontrolleEditModal";
+import { FachInVerwendungDialog } from "@/components/lernziele/FachInVerwendungDialog";
 import { cn, getFachColor } from "@/lib/utils";
+import { isVorlage, pruefungenMitFach } from "@/lib/vorlagen";
+import { toast } from "@/lib/toast";
 import { useLezioImport } from "@/hooks/useLezioImport";
 import { LezioImportModal } from "@/components/shared/LezioImportModal";
 import type { Lernkontrolle } from "@/types/domain";
@@ -55,16 +59,21 @@ const compareLernkontrollen = (
 const LernzielePage = () => {
   const {
     faecher,
-    lernkontrollen,
+    lernkontrollen: alleLernkontrollen,
     createFach,
     updateFach,
     exportLernkontrolle,
     exportFach,
     deleteLernkontrolle,
     deleteFach,
+    pruefungen,
+    classes,
     loadError,
+    missingDbPath,
     reloadData,
   } = useData();
+  // Nur Vorlagen — die Kopien in den Klassen gehören zu ihrer Lernkontrolle.
+  const lernkontrollen = alleLernkontrollen.filter(isVorlage);
 
   const [kolonnenFilter, setKolonnenFilter] = useState<Record<string, string>>(
     {},
@@ -92,6 +101,20 @@ const LernzielePage = () => {
     string | null
   >(null);
   const [deleteFachId, setDeleteFachId] = useState<string | null>(null);
+  // Fächer mit Lernkontrollen in Klassen lassen sich nicht löschen (Beurteilungen gingen verloren).
+  // Export mit Rückmeldung: Erfolg bzw. Fehler als Toast, Abbrechen bleibt still.
+  const exportieren = async (run: () => Promise<string | null>) => {
+    try {
+      if (await run()) toast.success("Exportiert.");
+    } catch (err) {
+      console.error("Export fehlgeschlagen:", err);
+      toast.error("Export fehlgeschlagen. Bitte versuche es erneut.");
+    }
+  };
+
+  const fachInVerwendung = deleteFachId
+    ? pruefungenMitFach(deleteFachId, pruefungen, alleLernkontrollen)
+    : [];
   const [editFachId, setEditFachId] = useState<string | null>(null);
   const newLernkontrolleFachId = faecher[0]?.id ?? null;
 
@@ -192,22 +215,11 @@ const LernzielePage = () => {
       {/* Empty / load-error state */}
       {faecher.length === 0 &&
         (loadError ? (
-          <EmptyState
+          <DbLoadError
             size="lg"
-            icon={
-              <Icon
-                name="cloud_off"
-                size={24}
-                className="text-accent-foreground"
-              />
-            }
-            title="Daten konnten nicht geladen werden"
-            description="Die lokale Datenbank konnte nicht geöffnet werden. Prüfe den Speicherort unter Einstellungen › Datenbank."
-            action={
-              <Button variant="secondary" onClick={() => reloadData()}>
-                Erneut laden
-              </Button>
-            }
+            missingPath={missingDbPath}
+            onRetry={() => reloadData()}
+            ortHinweis="unter Einstellungen › Datenbank"
           />
         ) : (
           <EmptyState
@@ -401,7 +413,7 @@ const LernzielePage = () => {
                         <IconButton
                           onClick={(e) => {
                             e.stopPropagation();
-                            void exportFach(fach.id);
+                            void exportieren(() => exportFach(fach.id));
                           }}
                           aria-label={`${fach.name} exportieren`}
                         >
@@ -487,8 +499,8 @@ const LernzielePage = () => {
                                   <IconButton
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      void exportLernkontrolle(
-                                        lernkontrolle.id,
+                                      void exportieren(() =>
+                                        exportLernkontrolle(lernkontrolle.id),
                                       );
                                     }}
                                     aria-label="Lernkontrolle exportieren"
@@ -620,7 +632,7 @@ const LernzielePage = () => {
           if (!o) setDeleteLernkontrolleId(null);
         }}
         title="Lernkontrolle löschen"
-        description="Soll diese Lernkontrolle und alle zugehörigen Lernziele wirklich dauerhaft gelöscht werden?"
+        description="Soll diese Vorlage und alle zugehörigen Lernziele wirklich dauerhaft gelöscht werden? Bereits angelegte Lernkontrollen in den Klassen bleiben samt Beurteilungen erhalten."
         confirmLabel="Löschen"
         requireTyping={false}
         onConfirm={() => {
@@ -628,12 +640,12 @@ const LernzielePage = () => {
         }}
       />
       <ConfirmDialog
-        open={!!deleteFachId}
+        open={!!deleteFachId && fachInVerwendung.length === 0}
         onOpenChange={(o) => {
           if (!o) setDeleteFachId(null);
         }}
         title="Fach löschen"
-        description="Soll dieses Fach mit allen zugehörigen Lernkontrollen und Lernzielen wirklich dauerhaft gelöscht werden?"
+        description="Soll dieses Fach mit allen zugehörigen Vorlagen und Lernzielen wirklich dauerhaft gelöscht werden?"
         confirmLabel="Löschen"
         onConfirm={() => {
           if (deleteFachId) {
@@ -641,6 +653,15 @@ const LernzielePage = () => {
             setDeleteFachId(null);
           }
         }}
+      />
+      <FachInVerwendungDialog
+        open={!!deleteFachId && fachInVerwendung.length > 0}
+        onOpenChange={(o) => {
+          if (!o) setDeleteFachId(null);
+        }}
+        fachName={faecher.find((f) => f.id === deleteFachId)?.name ?? ""}
+        pruefungen={fachInVerwendung}
+        classes={classes}
       />
 
       <LezioImportModal imp={lezio} />

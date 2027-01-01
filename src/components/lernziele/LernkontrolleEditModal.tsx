@@ -84,7 +84,9 @@ export const LernkontrolleEditModal = ({
       name: localName.trim(),
       fachId: localFachId,
       typ: localTyp,
-      stufe: [stufe],
+      // Der Dialog zeigt nur eine Stufe. Unverändert gelassen bleibt eine
+      // mehrstufige Angabe (z. B. [5, 6] aus einem Import) erhalten.
+      stufe: stufe === lernkontrolle.stufe?.[0] ? lernkontrolle.stufe : [stufe],
     });
 
     const finalLZ = localLernziele.filter((lz) => lz.label.trim());
@@ -160,7 +162,7 @@ export const LernkontrolleEditModal = ({
         <div className="space-y-3">
           {/* Name */}
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Bezeichnung</Label>
+            <Label>Bezeichnung</Label>
             <Input
               value={localName}
               onChange={(e) => setLocalName(e.target.value)}
@@ -169,7 +171,7 @@ export const LernkontrolleEditModal = ({
           </div>
 
           {/* Dropdown rows */}
-          <div className="space-y-1 border-t border-border/40 pt-2">
+          <div className="space-y-3">
             {/* Fach — only if multiple Fächer exist */}
             {faecher.length > 1 && (
               <ModalRow

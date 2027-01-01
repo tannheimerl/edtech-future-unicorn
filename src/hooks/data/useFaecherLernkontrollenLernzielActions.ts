@@ -12,6 +12,8 @@ import { notifyDbError } from '@/lib/toast'
 import { findExactFachMatch } from '@/lib/fachMatch'
 import { parseLezio } from '@/lib/lezioImport'
 import { saveBlobToDisk } from '@/lib/tauriFile'
+import { bereinigeDateiname, eindeutigeDateinamen } from '@/lib/berichtUtils'
+import { buildVorlageKopie, isVorlage } from '@/lib/vorlagen'
 
 const LEZIO_FILTERS = [{ name: 'Lezio-Vorlage', extensions: ['lezio'] }]
 const ZIP_FILTERS = [{ name: 'ZIP-Archiv', extensions: ['zip'] }]
@@ -23,8 +25,11 @@ export function useFaecherLernkontrollenLernzielActions(
   setLernkontrollen: Dispatch<SetStateAction<Lernkontrolle[]>>,
   lernziele: Lernziel[],
   setLernziele: Dispatch<SetStateAction<Lernziel[]>>,
-  reloadData: () => Promise<void>,
 ) {
+  // Ein fehlgeschlagener Write (z. B. ein Lernziel, dessen Lernkontrolle nicht
+  // gespeichert werden konnte) löst über notifyDbError einen entprellten
+  // Reload aus — die Anzeige zeigt danach wieder nur, was wirklich in der DB ist.
+
   const getLernzieleForLernkontrolle = useCallback(
     (lernkontrolleId: string) =>
       lernziele
@@ -70,19 +75,21 @@ export function useFaecherLernkontrollenLernzielActions(
     }))
   }, [setFaecher])
 
+  // Die UI sperrt das Löschen, solange Prüfungen von Klassen das Fach nutzen
+  // (pruefungenMitFach in lib/vorlagen). dbDeleteFach entfernt sicherheitshalber
+  // trotzdem alles, was am Fach hängt.
   const deleteFach = useCallback((id: string) => {
-    const lernkontrollenToDelete = new Set<string>()
-    setLernkontrollen((prev) => {
-      const remaining = prev.filter((t) => {
-        if (t.fachId === id) { lernkontrollenToDelete.add(t.id); return false }
-        return true
-      })
-      return remaining
-    })
+    const lernkontrollenToDelete = new Set(lernkontrollen.filter((t) => t.fachId === id).map((t) => t.id))
+    setLernkontrollen((prev) => prev
+      .filter((t) => !lernkontrollenToDelete.has(t.id))
+      // RILZ-Lernkontrollen anderer Fächer verlieren ihren Standard wie in der DB
+      .map((t) => (t.standardLernkontrolleId && lernkontrollenToDelete.has(t.standardLernkontrolleId)
+        ? { ...t, standardLernkontrolleId: undefined }
+        : t)))
     setLernziele((prev) => prev.filter((l) => !lernkontrollenToDelete.has(l.lernkontrolleId)))
     setFaecher((prev) => prev.filter((f) => f.id !== id))
     dbDeleteFach(id).catch(notifyDbError) // dbDeleteFach cascades lernkontrollen + lernziele + pruefungen
-  }, [setLernkontrollen, setLernziele, setFaecher])
+  }, [lernkontrollen, setLernkontrollen, setLernziele, setFaecher])
 
   const createLernkontrolle = useCallback((fachId: string, name: string, typ: 'standard' | 'rilz', stufe: number[], standardLernkontrolleId?: string): string => {
     const id = crypto.randomUUID()
@@ -103,12 +110,14 @@ export function useFaecherLernkontrollenLernzielActions(
 
   const deleteLernkontrolle = useCallback((id: string) => {
     setLernziele((prev) => prev.filter((l) => l.lernkontrolleId !== id))
-    setLernkontrollen((prev) => prev.filter((t) => t.id !== id))
-    dbDeleteLernkontrolle(id).catch(() => {
-      notifyDbError()
-      reloadData() // optimistic removal war falsch → DB-Wahrheit wiederherstellen
-    })
-  }, [setLernziele, setLernkontrollen, reloadData])
+    setLernkontrollen((prev) => prev
+      .filter((t) => t.id !== id)
+      // dbDeleteLernkontrolle entkoppelt verweisende RILZ-Lernkontrollen; ohne
+      // das hier schriebe deren nächstes Speichern die gelöschte ID zurück
+      // (Fremdschlüssel-Fehler).
+      .map((t) => (t.standardLernkontrolleId === id ? { ...t, standardLernkontrolleId: undefined } : t)))
+    dbDeleteLernkontrolle(id).catch(notifyDbError)
+  }, [setLernziele, setLernkontrollen])
 
   const createLernziel = useCallback((lernkontrolleId: string, label: string, kategorie: LernzielKategorie, id?: string) => {
     const newLZ: Lernziel = { id: id ?? crypto.randomUUID(), lernkontrolleId, kategorie, label }
@@ -131,11 +140,13 @@ export function useFaecherLernkontrollenLernzielActions(
     dbDeleteLernziel(id).catch(notifyDbError)
   }, [setLernziele])
 
-  const exportLernkontrolle = useCallback(async (lernkontrolleId: string): Promise<void> => {
+  // Beide Exporte geben den Speicherort zurück (`null` = Dialog abgebrochen);
+  // Fehler werfen sie an den Aufrufer weiter, der sie meldet.
+  const exportLernkontrolle = useCallback(async (lernkontrolleId: string): Promise<string | null> => {
     const lernkontrolle = lernkontrollen.find((t) => t.id === lernkontrolleId)
-    if (!lernkontrolle) return
+    if (!lernkontrolle) return null
     const fach = faecher.find((f) => f.id === lernkontrolle.fachId)
-    if (!fach) return
+    if (!fach) return null
     const exportLZ: LezioExportLernziel[] = lernziele
       .filter((l) => l.lernkontrolleId === lernkontrolleId)
       .map(({ kategorie, label, kriterien, beschreibung }) => ({
@@ -149,16 +160,21 @@ export function useFaecherLernkontrollenLernzielActions(
       lernziele: exportLZ,
     }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-    await saveBlobToDisk(blob, `${lernkontrolle.name}.lezio`, LEZIO_FILTERS)
+    return saveBlobToDisk(blob, `${bereinigeDateiname(lernkontrolle.name) || 'Lernkontrolle'}.lezio`, LEZIO_FILTERS)
   }, [lernkontrollen, faecher, lernziele])
 
-  const exportFach = useCallback(async (fachId: string): Promise<void> => {
+  const exportFach = useCallback(async (fachId: string): Promise<string | null> => {
     const fach = faecher.find((f) => f.id === fachId)
-    if (!fach) return
+    if (!fach) return null
     const JSZip = (await import('jszip')).default
     const zip = new JSZip()
-    const fachLernkontrollen = lernkontrollen.filter((t) => t.fachId === fachId)
-    for (const lernkontrolle of fachLernkontrollen) {
+    const fachLernkontrollen = lernkontrollen.filter((t) => t.fachId === fachId && isVorlage(t))
+    // Zwei Vorlagen mit gleichem Namen würden sich im ZIP sonst überschreiben;
+    // ein „/“ im Namen erzeugte einen Unterordner.
+    const dateinamen = eindeutigeDateinamen(
+      fachLernkontrollen.map((lk) => `${bereinigeDateiname(lk.name) || 'Lernkontrolle'}.lezio`),
+    )
+    for (const [i, lernkontrolle] of fachLernkontrollen.entries()) {
       const exportLZ: LezioExportLernziel[] = lernziele
         .filter((l) => l.lernkontrolleId === lernkontrolle.id)
         .map(({ kategorie, label, kriterien, beschreibung }) => ({
@@ -171,11 +187,27 @@ export function useFaecherLernkontrollenLernzielActions(
         lernkontrolle: { name: lernkontrolle.name, typ: lernkontrolle.typ, stufe: lernkontrolle.stufe },
         lernziele: exportLZ,
       }
-      zip.file(`${lernkontrolle.name}.lezio`, JSON.stringify(payload, null, 2))
+      zip.file(dateinamen[i], JSON.stringify(payload, null, 2))
     }
     const blob = await zip.generateAsync({ type: 'blob' })
-    await saveBlobToDisk(blob, `${fach.name}.zip`, ZIP_FILTERS)
+    return saveBlobToDisk(blob, `${bereinigeDateiname(fach.name) || 'Fach'}.zip`, ZIP_FILTERS)
   }, [lernkontrollen, faecher, lernziele])
+
+  // Kopiert eine Vorlage samt Lernzielen als eigenständige Lernkontrolle einer
+  // Prüfung (siehe lib/vorlagen). Gibt Vorlagen-LZ-ID → Kopie-LZ-ID zurück.
+  const copyVorlageForPruefung = useCallback((vorlageId: string, pruefungId: string): Map<string, string> => {
+    const vorlage = lernkontrollen.find((t) => t.id === vorlageId)
+    if (!vorlage) return new Map()
+    const kopie = buildVorlageKopie(
+      vorlage, lernziele.filter((l) => l.lernkontrolleId === vorlageId), pruefungId,
+      () => crypto.randomUUID(),
+    )
+    setLernkontrollen((prev) => [...prev, kopie.lernkontrolle])
+    setLernziele((prev) => [...prev, ...kopie.lernziele])
+    dbSaveLernkontrolle(kopie.lernkontrolle).catch(notifyDbError)
+    for (const lz of kopie.lernziele) dbSaveLernziel(lz).catch(notifyDbError)
+    return kopie.idMap
+  }, [lernkontrollen, lernziele, setLernkontrollen, setLernziele])
 
   // Legt aus bereits geparsten Importdaten eine Lernkontrolle + Lernziele unter dem aufgelösten Fach an.
   // Kein Matching – die fachId muss vom Aufrufer aufgelöst sein (Einzel- und Batch-Import).
@@ -228,6 +260,7 @@ export function useFaecherLernkontrollenLernzielActions(
     createLernziel,
     updateLernziel,
     deleteLernziel,
+    copyVorlageForPruefung,
     exportLernkontrolle,
     exportFach,
     importLernkontrolle,
